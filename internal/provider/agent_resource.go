@@ -75,6 +75,34 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			},
 		},
 		Blocks: map[string]schema.Block{
+			"skill": schema.ListNestedBlock{
+				Description: "A skill the agent's sessions can load: a SKILL.md, whose frontmatter names it and says when to use it, and the files beside it. " +
+					"Each session lists every skill by name and description and reads one in full when it uses it. Skills are mounted read-only, so nothing a session runs can change them; " +
+					"they change only with the agent, and each change is a new version. Tex refuses frontmatter keys it does not know, more than 20 skills, more than 50 files in one, and more than 1 MiB in all.",
+				NestedObject: schema.NestedBlockObject{
+					Attributes: map[string]schema.Attribute{
+						"name": schema.StringAttribute{
+							Description: "The skill's dir name, which its SKILL.md's name must match: at most 64 lowercase letters, digits and hyphens.",
+							Required:    true,
+						},
+						"files": schema.MapAttribute{
+							Description: "The skill's text files by path in its dir, SKILL.md among them, usually { for f in fileset(\"${path.module}/skills/<name>\", \"**\") : f => file(\"${path.module}/skills/<name>/${f}\") }.",
+							ElementType: types.StringType,
+							Optional:    true,
+						},
+						"files_base64": schema.MapAttribute{
+							Description: "The skill's other files by path, each in base64, usually filebase64(\"...\").",
+							ElementType: types.StringType,
+							Optional:    true,
+						},
+						"executable": schema.SetAttribute{
+							Description: "The paths in files or files_base64 a session may run directly, such as scripts/enrich.sh. Unset, none is executable, and a session runs a script as bash scripts/enrich.sh.",
+							ElementType: types.StringType,
+							Optional:    true,
+						},
+					},
+				},
+			},
 			"trigger": schema.ListNestedBlock{
 				Description: "What starts a session. Each block sets exactly one of schedule, feed, webhook and slack.",
 				NestedObject: schema.NestedBlockObject{
@@ -209,6 +237,30 @@ func (r *agentResource) ValidateConfig(ctx context.Context, req resource.Validat
 		if known && set != 1 {
 			resp.Diagnostics.AddAttributeError(path.Root("trigger").AtListIndex(i), "Invalid trigger",
 				fmt.Sprintf("A trigger sets exactly one of schedule, feed, webhook and slack; this one sets %d.", set))
+		}
+	}
+	// Checked once every skill is known, file() of a path Terraform
+	// makes among them.
+	var skillList types.List
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("skill"), &skillList)...)
+	var skills []skillModel
+	if tv, err := skillList.ToTerraformValue(ctx); err == nil && tv.IsFullyKnown() {
+		resp.Diagnostics.Append(skillList.ElementsAs(ctx, &skills, false)...)
+	}
+	for i, k := range skills {
+		for p := range k.Files {
+			if _, both := k.FilesBase64[p]; both {
+				resp.Diagnostics.AddAttributeError(path.Root("skill").AtListIndex(i).AtName("files_base64"), "Invalid skill",
+					fmt.Sprintf("%s is in both files and files_base64; a file is in one.", p))
+			}
+		}
+		for _, p := range k.Executable {
+			_, text := k.Files[p]
+			_, b64 := k.FilesBase64[p]
+			if !text && !b64 {
+				resp.Diagnostics.AddAttributeError(path.Root("skill").AtListIndex(i).AtName("executable"), "Invalid skill",
+					fmt.Sprintf("executable names %s, which is in neither files nor files_base64.", p))
+			}
 		}
 	}
 	// An absent single nested block holds its attributes null, so the

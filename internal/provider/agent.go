@@ -1,6 +1,8 @@
 package provider
 
 import (
+	"slices"
+
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/try-tex-ai/terraform-provider-tex/internal/tex"
 )
@@ -17,7 +19,15 @@ type agentModel struct {
 	KnowledgeBase         types.String   `tfsdk:"knowledge_base"`
 	AllowedMessageSenders []string       `tfsdk:"allowed_message_senders"`
 	Notify                *notifyModel   `tfsdk:"notify"`
+	Skill                 []skillModel   `tfsdk:"skill"`
 	Version               types.Int64    `tfsdk:"version"`
+}
+
+type skillModel struct {
+	Name        types.String      `tfsdk:"name"`
+	Files       map[string]string `tfsdk:"files"`
+	FilesBase64 map[string]string `tfsdk:"files_base64"`
+	Executable  []string          `tfsdk:"executable"`
 }
 
 type triggerModel struct {
@@ -120,6 +130,20 @@ func (m agentModel) spec() tex.AgentSpec {
 		}
 		s.Notify = &n
 	}
+	for _, k := range m.Skill {
+		skill := tex.AgentSkill{Name: k.Name.ValueString(), Files: map[string]tex.SkillFile{}}
+		exec := map[string]bool{}
+		for _, p := range k.Executable {
+			exec[p] = true
+		}
+		for p, text := range k.Files {
+			skill.Files[p] = tex.SkillFile{Text: &text, Executable: exec[p]}
+		}
+		for p, b64 := range k.FilesBase64 {
+			skill.Files[p] = tex.SkillFile{Base64: &b64, Executable: exec[p]}
+		}
+		s.Skills = append(s.Skills, skill)
+	}
 	return s.Normalized()
 }
 
@@ -181,6 +205,27 @@ func canonicalModel(a tex.Agent) agentModel {
 				m.Notify.Slack.PostTo[name] = slackPostToModel{Channel: types.StringValue(p.Channel), About: types.StringValue(p.About)}
 			}
 		}
+	}
+	for _, k := range s.Skills {
+		sm := skillModel{Name: types.StringValue(k.Name)}
+		for p, f := range k.Files {
+			if f.Base64 != nil {
+				if sm.FilesBase64 == nil {
+					sm.FilesBase64 = map[string]string{}
+				}
+				sm.FilesBase64[p] = *f.Base64
+			} else if f.Text != nil {
+				if sm.Files == nil {
+					sm.Files = map[string]string{}
+				}
+				sm.Files[p] = *f.Text
+			}
+			if f.Executable {
+				sm.Executable = append(sm.Executable, p)
+			}
+		}
+		slices.Sort(sm.Executable)
+		m.Skill = append(m.Skill, sm)
 	}
 	return m
 }

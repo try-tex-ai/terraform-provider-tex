@@ -26,6 +26,10 @@ var specFieldRenames = map[string]map[string]string{
 		"tools.mcp[].policies.*":         "tools.mcp.policies",
 		"notify.slack.post_to.*.channel": "notify.slack.post_to.channel",
 		"notify.slack.post_to.*.about":   "notify.slack.post_to.about",
+		"skills[].name":                  "skill.name",
+		"skills[].files.*.text":          "skill.files",
+		"skills[].files.*.base64":        "skill.files_base64",
+		"skills[].files.*.executable":    "skill.executable",
 	},
 	"tool": {
 		"cli.hosts[].auth.basic":       "cli.hosts.user",

@@ -1,6 +1,7 @@
 package tex
 
 import (
+	"encoding/json"
 	"reflect"
 	"strings"
 )
@@ -24,6 +25,53 @@ type AgentSpec struct {
 	// or needs someone, and the Slack channel its asks and held calls are
 	// posted to. Left out when unset, as Tex writes it.
 	Notify *Notify `json:"notify,omitempty"`
+	// Skills are mounted read-only into the agent's sessions, each a
+	// SKILL.md and the files beside it. Left out when none, as Tex
+	// writes it.
+	Skills []AgentSkill `json:"skills,omitempty"`
+}
+
+// AgentSkill is one of an agent's skills: its files by path in the
+// skill's dir, SKILL.md among them.
+type AgentSkill struct {
+	Name  string               `json:"name"`
+	Files map[string]SkillFile `json:"files"`
+}
+
+// SkillFile is a file's text, or its bytes in base64, and whether it is
+// executable. Tex writes a text file that is not executable as a bare
+// string and every other one as an object.
+type SkillFile struct {
+	Text       *string
+	Base64     *string
+	Executable bool
+}
+
+type skillFileObject struct {
+	Text       *string `json:"text,omitempty"`
+	Base64     *string `json:"base64,omitempty"`
+	Executable bool    `json:"executable,omitempty"`
+}
+
+func (f SkillFile) MarshalJSON() ([]byte, error) {
+	if f.Text != nil && f.Base64 == nil && !f.Executable {
+		return json.Marshal(*f.Text)
+	}
+	return json.Marshal(skillFileObject(f))
+}
+
+func (f *SkillFile) UnmarshalJSON(b []byte) error {
+	var text string
+	if err := json.Unmarshal(b, &text); err == nil {
+		*f = SkillFile{Text: &text}
+		return nil
+	}
+	var o skillFileObject
+	if err := json.Unmarshal(b, &o); err != nil {
+		return err
+	}
+	*f = SkillFile(o)
+	return nil
 }
 
 type Notify struct {
@@ -114,6 +162,9 @@ func (s AgentSpec) Normalized() AgentSpec {
 	s.Sandbox.Egress = orEmpty(s.Sandbox.Egress)
 	if len(s.AllowedMessageSenders) == 0 {
 		s.AllowedMessageSenders = nil
+	}
+	if len(s.Skills) == 0 {
+		s.Skills = nil
 	}
 	// A notify with no email and no Slack says nothing, and Tex leaves
 	// it out.
