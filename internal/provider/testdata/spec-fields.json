@@ -24,6 +24,7 @@
     "tools.mcp[].server",
     "trigger[].feed",
     "trigger[].schedule",
+    "trigger[].slack",
     "trigger[].webhook"
   ],
   "feed": [

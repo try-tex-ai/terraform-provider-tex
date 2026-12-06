@@ -34,6 +34,9 @@ resource "tex_agent" "triage" {
   trigger {
     webhook = "github:pull_request"
   }
+  trigger {
+    slack = "C0123ABCD"
+  }
 
   sandbox {
     image = "glen-sandbox:1"
@@ -60,6 +63,7 @@ func triageSpec(model, instructions string) tex.AgentSpec {
 			{Schedule: ptr("0 */6 * * *")},
 			{Feed: ptr("cisa-kev")},
 			{Webhook: ptr("github:pull_request")},
+			{Slack: ptr("C0123ABCD")},
 		},
 		Sandbox: tex.Sandbox{Image: ptr("glen-sandbox:1")},
 		Budget:  tex.Budget{TokensPerSession: ptr(int64(100000)), SessionsPerDay: ptr(int64(200)), MaxTurns: ptr(int64(30))},
@@ -251,7 +255,7 @@ resource "tex_agent" "two" {
 }
 `),
 				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`sets exactly one of schedule, feed and webhook; this one sets\s+2`),
+				ExpectError: regexp.MustCompile(`sets exactly one of schedule, feed, webhook and slack;\s+this\s+one\s+sets\s+2`),
 			}},
 		})
 	})
@@ -290,7 +294,7 @@ func TestAgentImportOfAnAgentMadeElsewhere(t *testing.T) {
 				ImportStateId:      "alert-triage",
 				ImportStatePersist: true,
 				ImportStateCheck: func(s []*terraform.InstanceState) error {
-					if len(s) != 1 || s[0].Attributes["model"] != "claude-opus-5-5" || s[0].Attributes["trigger.#"] != "3" ||
+					if len(s) != 1 || s[0].Attributes["model"] != "claude-opus-5-5" || s[0].Attributes["trigger.#"] != "4" ||
 						s[0].Attributes["budget.sessions_per_day"] != "200" || s[0].Attributes["version"] != "1" {
 						return fmt.Errorf("imported %+v", s)
 					}

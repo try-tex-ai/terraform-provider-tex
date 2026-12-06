@@ -24,6 +24,7 @@ type triggerModel struct {
 	Schedule types.String `tfsdk:"schedule"`
 	Feed     types.String `tfsdk:"feed"`
 	Webhook  types.String `tfsdk:"webhook"`
+	Slack    types.String `tfsdk:"slack"`
 }
 
 type toolsModel struct {
@@ -85,6 +86,7 @@ func (m agentModel) spec() tex.AgentSpec {
 			Schedule: t.Schedule.ValueStringPointer(),
 			Feed:     t.Feed.ValueStringPointer(),
 			Webhook:  t.Webhook.ValueStringPointer(),
+			Slack:    t.Slack.ValueStringPointer(),
 		})
 	}
 	if m.Tools != nil {
@@ -139,6 +141,7 @@ func canonicalModel(a tex.Agent) agentModel {
 			Schedule: types.StringPointerValue(t.Schedule),
 			Feed:     types.StringPointerValue(t.Feed),
 			Webhook:  types.StringPointerValue(t.Webhook),
+			Slack:    types.StringPointerValue(t.Slack),
 		})
 	}
 	if len(s.Tools.MCP) > 0 {

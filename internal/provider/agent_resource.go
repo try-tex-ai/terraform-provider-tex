@@ -76,12 +76,13 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 		},
 		Blocks: map[string]schema.Block{
 			"trigger": schema.ListNestedBlock{
-				Description: "What starts a session. Each block sets exactly one of schedule, feed and webhook.",
+				Description: "What starts a session. Each block sets exactly one of schedule, feed, webhook and slack.",
 				NestedObject: schema.NestedBlockObject{
 					Attributes: map[string]schema.Attribute{
 						"schedule": schema.StringAttribute{Description: "A five-field cron expression, UTC.", Optional: true},
 						"feed":     schema.StringAttribute{Description: "A feed this Tex has, by name; the console's agent form lists them.", Optional: true},
 						"webhook":  schema.StringAttribute{Description: "<source>:<event>, such as github:pull_request.", Optional: true},
+						"slack":    schema.StringAttribute{Description: "A Slack channel's id, such as C0123ABCD: a top-level message there that mentions Tex's bot starts a session, which answers in the message's thread. Tex's Slack app must be added to the org and its bot invited to the channel.", Optional: true},
 					},
 				},
 			},
@@ -207,7 +208,7 @@ func (r *agentResource) ValidateConfig(ctx context.Context, req resource.Validat
 		}
 		if known && set != 1 {
 			resp.Diagnostics.AddAttributeError(path.Root("trigger").AtListIndex(i), "Invalid trigger",
-				fmt.Sprintf("A trigger sets exactly one of schedule, feed and webhook; this one sets %d.", set))
+				fmt.Sprintf("A trigger sets exactly one of schedule, feed, webhook and slack; this one sets %d.", set))
 		}
 	}
 	// An absent single nested block holds its attributes null, so the

@@ -66,6 +66,7 @@ type Trigger struct {
 	Schedule *string `json:"schedule,omitempty"`
 	Feed     *string `json:"feed,omitempty"`
 	Webhook  *string `json:"webhook,omitempty"`
+	Slack    *string `json:"slack,omitempty"`
 }
 
 type Tools struct {
