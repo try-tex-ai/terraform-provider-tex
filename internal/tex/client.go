@@ -82,6 +82,32 @@ func (c *Client) PutKnowledgeBase(ctx context.Context, spec KnowledgeBaseSpec) (
 	return w, err
 }
 
+// Seed is a knowledge base's starting pages, by path, and the message
+// its revision carries.
+type Seed struct {
+	Pages   map[string]string `json:"pages"`
+	Message string            `json:"message,omitempty"`
+}
+
+// Seeded is what Tex did with each page of a seed.
+type Seeded struct {
+	Revision  *int64   `json:"revision"`
+	Added     []string `json:"added"`
+	Updated   []string `json:"updated"`
+	Unchanged []string `json:"unchanged"`
+	Kept      []string `json:"kept"`
+	Gone      []string `json:"gone"`
+}
+
+// SeedKnowledgeBase writes knowledge base name's seed: each page that is
+// missing and was never seeded, and each still as a seed last wrote it.
+// A page someone changed, deleted or moved since stays as it is.
+func (c *Client) SeedKnowledgeBase(ctx context.Context, name string, seed Seed) (Seeded, error) {
+	var s Seeded
+	err := c.do(ctx, http.MethodPut, "/v1/knowledge-bases/"+url.PathEscape(name)+"/seed", seed, &s)
+	return s, err
+}
+
 func (c *Client) DeleteKnowledgeBase(ctx context.Context, name string) error {
 	return c.do(ctx, http.MethodDelete, "/v1/knowledge-bases/"+url.PathEscape(name), nil, nil)
 }

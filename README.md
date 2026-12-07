@@ -108,6 +108,7 @@ resource "tex_agent" "alert_triage" {
 | `budget` | Block. `tokens_per_session`, `sessions_per_day` and `max_turns`. |
 | `notify` | Block. `email`, a block: `to`, required, the org members Tex emails, by their sign-in address, usually `tex_member.<name>.email`; and `on`, what it emails them on, each at most once: `finished` (a session settled done, with no ask open), `failed` (a session failed, not stopped by a budget) and `needs_you` (it asked, Tex held one of its calls, or a budget stopped it). Unset, Tex emails no one. Tex refuses an address that is not a member's. |
 | `knowledge_base` | The knowledge base the agent reads, usually `tex_knowledge_base.<name>.name`. |
+| `skill` | Repeated block. A skill the agent's sessions can load: `name`, the skill's dir name; `files`, its text files by path, `SKILL.md` among them; `files_base64`, its other files; and `executable`, the paths a session may run directly. See [Give an agent skills](#give-an-agent-skills). |
 | `version` | Computed. The agent's version in Tex. |
 
 `terraform plan` asks Tex to check each changed agent, so plan fails on
@@ -127,6 +128,53 @@ terraform import tex_agent.alert_triage alert-triage
 
 Creating an agent whose name Tex already has fails and asks you to import
 it, so two configurations never overwrite each other's agent.
+
+## Give an agent skills
+
+A skill is a dir with a `SKILL.md`, whose frontmatter names it and says
+when to use it, and any files beside it. Each session lists every skill
+by name and description and reads one in full when it uses it. Skills are
+mounted read-only, and change only with the agent, as a new version.
+
+```text
+skills/
+  digest-format/
+    SKILL.md
+  tally/
+    SKILL.md
+    tally.py
+```
+
+```hcl
+locals {
+  skills = ["digest-format", "tally"]
+}
+
+resource "tex_agent" "competitor_watch" {
+  # name, instructions, model, as above
+
+  dynamic "skill" {
+    for_each = local.skills
+    content {
+      name = skill.value
+      files = {
+        for f in fileset("${path.module}/skills/${skill.value}", "**") :
+        f => file("${path.module}/skills/${skill.value}/${f}")
+      }
+    }
+  }
+}
+```
+
+A skill may be only Markdown, or carry scripts. The sandbox has bash and
+Python 3 with its standard library. A `SKILL.md` that says to run
+`python3 tally.py` needs nothing more; list a script in `executable` to
+let a session run it directly as `./tally.py`. A binary file goes in
+`files_base64` with `filebase64()`.
+
+Tex refuses frontmatter keys it does not know, more than 20 skills, more
+than 50 files in one skill and more than 1 MiB in all, and `terraform
+plan` shows Tex's message.
 
 ## Define a knowledge base
 
@@ -159,9 +207,10 @@ resource "tex_agent" "alert_triage" {
 | `description` | Required, not blank. What the knowledge base is for. The console shows it and the curator reads it. |
 | `guidance` | Optional. Your team's direction to the curator, such as "one page per host group". |
 | `curator` | Required block. `model` and `tokens_per_day` (at least 1). The budget counts cache reads at a tenth of their tokens. |
+| `seed` | Optional. Starting pages, Markdown by path. See [Seed a knowledge base](#seed-a-knowledge-base). |
 | `version` | Computed. The knowledge base's version in Tex. |
 
-A new knowledge base has no pages. Plan, refresh and import work as for
+A new knowledge base starts with an empty `index.md`. Plan, refresh and import work as for
 agents: `terraform import tex_knowledge_base.secops secops`.
 
 At plan, Tex checks only that an agent's `knowledge_base` is a knowledge
@@ -174,6 +223,36 @@ apply fails with Tex's message naming those agents. `terraform destroy`
 deletes the agents first, because they reference the knowledge base. An
 agent that names the knowledge base as a plain string, or one made outside
 this configuration, has no such reference, so change or delete it first.
+
+### Seed a knowledge base
+
+`seed` gives a knowledge base starting pages that its curator then owns.
+
+```hcl
+resource "tex_knowledge_base" "market" {
+  # name, description, curator, as above
+
+  seed = {
+    for f in fileset("${path.module}/knowledge", "**/*.md") :
+    f => file("${path.module}/knowledge/${f}")
+  }
+}
+```
+
+Tex writes the seed's pages in one revision in your name and tells the
+curator. On each later apply that changes the seed, for each page:
+
+- missing, or empty, and never seeded: Tex writes it;
+- still the text a seed last wrote: Tex updates it;
+- changed by the curator or a person, or written before any seed: Tex
+  leaves it, and the apply warns;
+- deleted or moved since a seed wrote it: Tex leaves it gone, and the
+  apply warns.
+
+A page dropped from the seed stays in the knowledge base. The state holds
+the seed as you configured it, so the curator's edits never show as a
+change, and removing `seed` deletes no page. Only an admin's token can
+seed, as for the rest of the knowledge base.
 
 ## Define a feed
 

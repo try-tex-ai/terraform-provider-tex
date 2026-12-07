@@ -41,6 +41,11 @@ type fakeKnowledgeBase struct {
 	version int64
 	spec    tex.KnowledgeBaseSpec
 	deleted bool
+	// Its pages at head, its head revision, and the text a seed last
+	// wrote at each path, as Tex keeps them.
+	pages  map[string]string
+	head   int64
+	seeded map[string]string
 }
 
 type fakeAgent struct {
@@ -60,6 +65,10 @@ func startFake(t *testing.T, adminKey string) string {
 	mux.HandleFunc("GET /v1/knowledge-bases/{name}", f.getKnowledgeBase)
 	mux.HandleFunc("PUT /v1/knowledge-bases/{name}", f.putKnowledgeBase)
 	mux.HandleFunc("DELETE /v1/knowledge-bases/{name}", f.deleteKnowledgeBase)
+	mux.HandleFunc("PUT /v1/knowledge-bases/{name}/seed", f.seedKnowledgeBase)
+	mux.HandleFunc("PUT /v1/knowledge-bases/{name}/pages/{path...}", f.putPage)
+	mux.HandleFunc("GET /v1/knowledge-bases/{name}/revisions", f.revisions)
+	mux.HandleFunc("GET /v1/knowledge-bases/{name}/revisions/{n}/pages/{path...}", f.getPage)
 	mux.HandleFunc("GET /v1/mcp-servers/{name}", f.getTool)
 	mux.HandleFunc("PUT /v1/mcp-servers/{name}", f.putTool)
 	mux.HandleFunc("DELETE /v1/mcp-servers/{name}", f.deleteTool)
@@ -203,6 +212,10 @@ func (f *fakeGlen) putKnowledgeBase(w http.ResponseWriter, r *http.Request) {
 	if wk == nil {
 		wk = &fakeKnowledgeBase{}
 		f.knowledge_bases[name] = wk
+	}
+	if wk.deleted || wk.version == 0 {
+		// A new knowledge base, as Tex starts one: an empty index at revision 1.
+		wk.pages, wk.head, wk.seeded = map[string]string{"index.md": ""}, 1, map[string]string{}
 	}
 	if wk.deleted || wk.version == 0 || !reflect.DeepEqual(wk.spec, spec) {
 		wk.version++
