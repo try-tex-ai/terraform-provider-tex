@@ -175,7 +175,34 @@ func (f *fakeGlen) deleteAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	a.version++
 	a.deleted = true
+	// Its own policies go with it, as Tex's do.
+	for k := range f.policies {
+		if k.agent == r.PathValue("name") {
+			delete(f.policies, k)
+		}
+	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// agentUses says whether a live agent lists the tool in its tools.mcp.
+func (f *fakeGlen) agentUses(agent, server string) bool {
+	a := f.agents[agent]
+	if a == nil || a.deleted {
+		return false
+	}
+	for _, u := range a.spec.Tools.MCP {
+		if u.Server == server {
+			return true
+		}
+	}
+	return false
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 func (f *fakeGlen) liveKnowledgeBase(name string) bool {
@@ -339,6 +366,13 @@ func glenAgentRules(s tex.AgentSpec) string {
 	for _, h := range s.Sandbox.Egress {
 		if why := egressProblem(h); why != "" {
 			return fmt.Sprintf("sandbox.egress %q %s", h, why)
+		}
+	}
+	for _, who := range s.AllowedMessageSenders {
+		if a, ok := strings.CutPrefix(who, "agent:"); ok && !kebab(a) {
+			return fmt.Sprintf("%q must name an agent after agent:: kebab-case", who)
+		} else if ok && a == s.Agent {
+			return fmt.Sprintf("%q names this agent itself; an agent never hands work to itself", who)
 		}
 	}
 	for _, t := range s.Trigger {

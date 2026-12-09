@@ -294,17 +294,17 @@ func (r *toolResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 					"Removing the block, or changing its kind, deletes the value from the org's vault.",
 				Attributes: map[string]schema.Attribute{
 					"kind": schema.StringAttribute{
-						Description: "api-key: the value is sent as it is in header, or as a Bearer token. service: the value is an OAuth2 client's secret, which Tex trades at token_url for a token by the client credentials grant.",
+						Description: "api-key: the value is sent as it is in header, or as a Bearer token. service: the value is an OAuth2 client's secret, which Tex trades at token_url for a token by the client credentials grant. github-app: the value is a GitHub App's private key (its .pem), with which Tex signs a JWT as the App client_id and trades it at token_url, an installation's access_tokens endpoint, for an installation token per session; so the agents act on GitHub as the App, not a person.",
 						Optional:    true,
 					},
 					"header": schema.StringAttribute{
 						Description: "api-key only: the header the key is sent in, such as DD-API-KEY. Unset, it is sent as Authorization: Bearer.",
 						Optional:    true,
 					},
-					"token_url": schema.StringAttribute{Description: "service only: the OAuth2 token endpoint, http or https.", Optional: true},
-					"client_id": schema.StringAttribute{Description: "service only: the OAuth2 client whose secret the value is.", Optional: true},
+					"token_url": schema.StringAttribute{Description: "service: the OAuth2 token endpoint, http or https. github-app: the installation's access_tokens endpoint, such as https://api.github.com/app/installations/12345/access_tokens.", Optional: true},
+					"client_id": schema.StringAttribute{Description: "service: the OAuth2 client whose secret the value is. github-app: the App's Client ID.", Optional: true},
 					"scopes": schema.ListAttribute{
-						Description: "service only: the scopes the token is asked for.",
+						Description: "service: the scopes the token is asked for. github-app: the repositories, by name alone, each session's token reaches; unset, every one the installation does.",
 						ElementType: types.StringType,
 						Optional:    true,
 					},
@@ -371,9 +371,16 @@ func (r *toolResource) ValidateConfig(ctx context.Context, req resource.Validate
 		resp.Diagnostics.AddAttributeError(path.Root("credential_wo"), "Missing credential block",
 			"credential_wo is the value of the tool's credential: add a credential block naming its kind.")
 	}
+	// A GitHub App's key signs in a cli tool in place of connect.
+	githubApp := false
 	if !credential.IsNull() && !credential.IsUnknown() {
-		if url.IsNull() {
-			resp.Diagnostics.AddAttributeError(path.Root("credential"), "Invalid tool", "A credential is added to calls to an MCP server at a url: a sample or one of Tex's own tools needs none, and a cli tool uses its connection's token.")
+		kind, _ := credential.Attributes()["kind"].(types.String)
+		githubApp = kind.ValueString() == "github-app"
+		switch {
+		case !cli.IsNull() && !kind.IsUnknown() && !githubApp:
+			resp.Diagnostics.AddAttributeError(path.Root("credential"), "Invalid tool", "A cli tool gets its connection's token, or a GitHub App's (kind = \"github-app\"); leave this credential out.")
+		case url.IsNull() && cli.IsNull():
+			resp.Diagnostics.AddAttributeError(path.Root("credential"), "Invalid tool", "A credential is added to calls to an MCP server at a url, or a cli tool's as a GitHub App: a sample or one of Tex's own tools needs none.")
 		}
 		validateCredential(credential, &resp.Diagnostics)
 	}
@@ -392,9 +399,13 @@ func (r *toolResource) ValidateConfig(ctx context.Context, req resource.Validate
 		resp.Diagnostics.AddAttributeError(path.Root("connect"), "Invalid tool",
 			"Every host of this cli tool is signed with its AWS role, so nobody signs in; leave connect out.")
 	case aws > 0 && others == 0:
+	case githubApp && !connect.IsNull():
+		resp.Diagnostics.AddAttributeError(path.Root("connect"), "Invalid tool",
+			"This cli tool's service gets its GitHub App's installation token, so nobody signs in; leave connect out.")
+	case githubApp:
 	case connect.IsNull():
 		resp.Diagnostics.AddAttributeError(path.Root("connect"), "Missing connect block",
-			"A cli tool needs connect with a provider: the sign-in whose token Tex adds for the CLI.")
+			"A cli tool needs connect with a provider, the sign-in whose token Tex adds for the CLI, or a credential of kind github-app.")
 	default:
 		if p, ok := connect.Attributes()["provider"]; ok && p.IsNull() {
 			resp.Diagnostics.AddAttributeError(path.Root("connect").AtName("provider"), "Missing provider",
@@ -445,10 +456,20 @@ func validateCredential(c types.Object, diags *diag.Diagnostics) {
 				diags.AddAttributeError(at.AtName(f), "Invalid credential", "A service credential needs "+f+": the OAuth2 client Tex trades the value for a token as.")
 			}
 		}
+	case "github-app":
+		if set("header") {
+			diags.AddAttributeError(at.AtName("header"), "Invalid credential", "A github-app credential's token is sent as Authorization: Bearer, or as a CLI host's auth says; leave header out.")
+		}
+		if !set("token_url") {
+			diags.AddAttributeError(at.AtName("token_url"), "Invalid credential", "A github-app credential needs token_url: the installation's access_tokens endpoint, such as https://api.github.com/app/installations/12345/access_tokens.")
+		}
+		if !set("client_id") {
+			diags.AddAttributeError(at.AtName("client_id"), "Invalid credential", "A github-app credential needs client_id: the GitHub App's Client ID, on its settings page.")
+		}
 	case "":
-		diags.AddAttributeError(at.AtName("kind"), "Invalid credential", "credential.kind is missing: api-key or service.")
+		diags.AddAttributeError(at.AtName("kind"), "Invalid credential", "credential.kind is missing: api-key, service or github-app.")
 	default:
-		diags.AddAttributeError(at.AtName("kind"), "Invalid credential", fmt.Sprintf("credential.kind %q is not one Tex has; it has api-key and service.", kind.ValueString()))
+		diags.AddAttributeError(at.AtName("kind"), "Invalid credential", fmt.Sprintf("credential.kind %q is not one Tex has; it has api-key, service and github-app.", kind.ValueString()))
 	}
 }
 

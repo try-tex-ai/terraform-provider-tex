@@ -2,6 +2,10 @@ package provider
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
 	"fmt"
 	"strings"
 	"testing"
@@ -172,6 +176,8 @@ func TestToolCredentialIsRefusedWhereGlenWouldRefuseIt(t *testing.T) {
 		{"credential {\n  kind      = \"api-key\"\n  client_id = \"glen\"\n}", "client_id is a service credential's"},
 		{"credential {\n  kind   = \"service\"\n  header = \"DD-API-KEY\"\n}", "leave header out"},
 		{"credential {\n  kind = \"service\"\n}", "A service credential needs token_url"},
+		{"credential {\n  kind = \"github-app\"\n}", "A github-app credential needs token_url"},
+		{"credential {\n  kind   = \"github-app\"\n  header = \"X\"\n}", "leave header out"},
 	} {
 		b.test(t, resource.TestCase{Steps: []resource.TestStep{{
 			Config:      b.config(fmt.Sprintf("resource \"tex_tool\" \"x\" {\n  name = \"x\"\n  url  = \"https://x.example/mcp\"\n  %s\n}\n", c.config)),
@@ -245,4 +251,107 @@ func TestModelKeyNamesAProviderGlenHas(t *testing.T) {
 		PlanOnly:    true,
 		ExpectError: saying(`provider "gemini" is not one Tex has a key for`),
 	}}})
+}
+
+func TestAGitHubAppCredentialIsTaken(t *testing.T) {
+	t.Parallel()
+	eachBackend(t, func(t *testing.T, b backend) {
+		b.test(t, resource.TestCase{
+			CheckDestroy: b.toolsGone("github"),
+			Steps: []resource.TestStep{{
+				Config: b.config(`
+resource "tex_tool" "github" {
+  name = "github"
+  url  = "https://api.githubcopilot.com/mcp/"
+  credential {
+    kind      = "github-app"
+    token_url = "https://api.github.com/app/installations/12345/access_tokens"
+    client_id = "Iv23liExample0001"
+    scopes    = ["tex", "tex-blog"]
+  }
+}
+`),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("tex_tool.github", "credential.kind", "github-app"),
+					resource.TestCheckResourceAttr("tex_tool.github", "credential.scopes.#", "2"),
+				),
+			}},
+		})
+	})
+}
+
+func TestACLIToolSignsInAsAGitHubApp(t *testing.T) {
+	t.Parallel()
+	eachBackend(t, func(t *testing.T, b backend) {
+		b.test(t, resource.TestCase{
+			CheckDestroy: b.toolsGone("gh"),
+			Steps: []resource.TestStep{{
+				Config: b.config(`
+resource "tex_tool" "gh" {
+  name = "gh"
+  cli {
+    hosts = [{ host = "api.github.com" }, { host = "github.com", auth = "basic", user = "x-access-token" }]
+  }
+  credential {
+    kind      = "github-app"
+    token_url = "https://api.github.com/app/installations/12345/access_tokens"
+    client_id = "Iv23liExample0001"
+  }
+}
+`),
+				Check: resource.TestCheckResourceAttr("tex_tool.gh", "credential.kind", "github-app"),
+			}},
+		})
+	})
+}
+
+// appKey is a fresh GitHub App private key, PEM, as Tex parses one.
+func appKey(t *testing.T) string {
+	k, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(k)}))
+}
+
+func ghAppAt(hosts, key string, version int) string {
+	return fmt.Sprintf(`
+resource "tex_tool" "gh" {
+  name = "gh"
+  cli {
+    hosts = [%s]
+  }
+  credential {
+    kind      = "github-app"
+    token_url = "https://api.github.com/app/installations/12345/access_tokens"
+    client_id = "Iv23liExample0001"
+  }
+  credential_wo         = %q
+  credential_wo_version = %d
+}
+`, hosts, key, version)
+}
+
+func TestACLIToolsGitHubAppKeyMovesWithItsHosts(t *testing.T) {
+	t.Parallel()
+	first, second := appKey(t), appKey(t)
+	const one, two = `{ host = "api.github.com" }`, `{ host = "api.github.com" }, { host = "uploads.github.com" }`
+	eachBackend(t, func(t *testing.T, b backend) {
+		b.test(t, resource.TestCase{
+			CheckDestroy: b.toolsGone("gh"),
+			Steps: []resource.TestStep{
+				{Config: b.config(ghAppAt(one, first, 1))},
+				{
+					// Tex sends a key only to the hosts it was set for.
+					Config:      b.config(ghAppAt(two, first, 1)),
+					ExpectError: saying("remove the credential, change the tool, then set the credential again"),
+				},
+				{
+					// With a new key, the provider removes the old one, moves the tool and sets it.
+					Config: b.config(ghAppAt(two, second, 2)),
+					Check:  resource.TestCheckResourceAttr("tex_tool.gh", "cli.hosts.#", "2"),
+				},
+			},
+		})
+	})
 }

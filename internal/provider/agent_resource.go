@@ -65,7 +65,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				Optional:    true,
 			},
 			"allowed_message_senders": schema.ListAttribute{
-				Description: "The roles whose members may message this agent, usually tex_role.<name>.name: start it, reply to it, answer its questions, allow or deny its held tool calls and stop it. Its admins always may, and member names everyone in the org. Unset, every member may message it, only admins allow its held calls, and admins are told of its asks; set, only the roles' members and admins may message it, and the roles' members are told. Tex refuses the apply if the org has no such role.",
+				Description: "Who may message this agent: roles, usually tex_role.<name>.name, whose members may start it, reply to it, answer its questions, allow or deny its held tool calls and stop it; and agents, as agent:<name>, which may hand it work with Tex's handoff tool. Its admins always may, and member names everyone in the org. Unset, every member may message it and no agent may, only admins allow its held calls, and admins are told of its asks; set, only those named and admins may. Tex refuses the apply if the org has no such role.",
 				ElementType: types.StringType,
 				Optional:    true,
 			},

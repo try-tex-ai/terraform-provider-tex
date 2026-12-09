@@ -91,8 +91,8 @@ func (r *webhookSecretResource) Schema(_ context.Context, _ resource.SchemaReque
 				Computed:    true,
 			},
 			"secret_wo": schema.StringAttribute{
-				Description: r.source.secretDoc + " Write-only: Terraform sends it to Tex and keeps it in neither plan nor state. It is written at create and whenever secret_wo_version changes. Needs Terraform 1.11 or later.",
-				Required:    true,
+				Description: r.source.secretDoc + " Write-only: Terraform sends it to Tex and keeps it in neither plan nor state. It is written at create and whenever secret_wo_version changes. Needs Terraform 1.11 or later. Left out, the resource keeps the secret someone set in the console or the API, and refuses to create while none is set: so a configuration need not hold the secret. Destroying the resource still removes it. Adding secret_wo later writes it only with a new secret_wo_version.",
+				Optional:    true,
 				Sensitive:   true,
 				WriteOnly:   true,
 			},
@@ -134,6 +134,18 @@ func (r *webhookSecretResource) write(ctx context.Context, m webhookSecretModel,
 	var secret types.String
 	diags.Append(config.GetAttribute(ctx, path.Root("secret_wo"), &secret)...)
 	if diags.HasError() || !requireClient(r.client, diags) {
+		return
+	}
+	if secret.IsNull() {
+		// Kept: the secret Tex holds, set elsewhere.
+		if !r.shown(ctx, &m, diags) && !diags.HasError() {
+			diags.AddAttributeError(path.Root("secret_wo"), "No "+r.source.said+" webhook secret to keep",
+				"Tex holds none for the org: set secret_wo, or set the secret in the console's Settings first.")
+		}
+		if diags.HasError() {
+			return
+		}
+		diags.Append(state.Set(ctx, m)...)
 		return
 	}
 	if err := r.client.PutWebhookSecret(ctx, r.source.name, secret.ValueString()); err != nil {

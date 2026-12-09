@@ -406,7 +406,7 @@ resource "tex_agent" "alert_triage" {
 | `builtin` | One of Tex's own tools: `mail`, whose `send_mail` sends from each agent's own address and starts held for a person's Allow. |
 | `cli` | Block. A service the agents' CLIs call. Tex adds the connection's token to requests to its `hosts` outside the sandbox, so the token never enters it. `hosts` is a list of `{ host, auth, user, requests, others }`: `host` is one lowercase hostname, and `auth` is how the token is written, `bearer` (unset) or `basic` with `user` as the user. `requests`, when set, are the only requests the proxy sends on the host with the token, each `{ method, path }`. With `others` unset or `refuse`, any other gets Tex's 403, never reaches the service and is on the session refused; with `others = "anonymous"` it goes with no token at all. In a `path`, `*` matches within one segment and a final `**` the rest of the path. Paths compare without case, and one with an empty, `.` or `..` segment, or a character other than a letter, a digit and `-._~+,=:@`, is named by no rule. `allow` lists hosts the sandbox reaches untouched, such as `*.githubusercontent.com`. `env` sets variables in the sandbox to a stand-in, for a client that will not run without a token. A host with `auth = "aws"` is an AWS endpoint, such as `logs.us-west-2.amazonaws.com`: Tex signs its requests with SigV4 for `aws_service` and `aws_region`, with a session of `aws_role`, an IAM role whose name begins `glen-tool-` and which Tex assumes for each session from the org's own session, with the org's id as the external id. The role's policy is what the tool may do, so an AWS host takes no `requests`. A `cli` tool needs `connect` with a `provider`, unless every host is AWS's, when it has none. |
 | `connect` | Block. People and agents sign in to the tool, in the console. `provider` is an AgentCore Identity OAuth2 provider made outside Tex; unset, Tex makes its own when the tool is created. `scopes` are what a connection asks for; changing them means everyone connects again. A sample takes no `connect`. |
-| `credential` | Block. The tool's own credential, which Tex adds to every call an agent makes to it as the service, outside the sandbox. `kind` is `api-key`, a key sent as it is in `header`, or as `Authorization: Bearer` with `header` unset; or `service`, an OAuth2 client's secret that Tex trades at `token_url` for a token by the client credentials grant, as `client_id`, asking for `scopes`. Only a `url` tool takes one. Removing the block deletes the value from the org's vault. |
+| `credential` | Block. The tool's own credential, which Tex adds to every call an agent makes to it as the service, outside the sandbox. `kind` is `api-key`, a key sent as it is in `header`, or as `Authorization: Bearer` with `header` unset; `service`, an OAuth2 client's secret that Tex trades at `token_url` for a token by the client credentials grant, as `client_id`, asking for `scopes`; or `github-app`, a GitHub App's private key, with which Tex signs as the App `client_id` and trades at `token_url` (an installation's `access_tokens` endpoint) for an installation token per session, reaching the repositories in `scopes` (unset, all the installation's), so agents act on GitHub as the App. A `url` tool takes one, and a `cli` tool takes a `github-app` one in place of `connect`. Removing the block deletes the value from the org's vault. |
 | `credential_wo` | Write-only and sensitive: the credential's value, the key or the client's secret. Terraform keeps it in neither plan nor state, and Tex keeps it in the org's vault and never shows it. Written when the tool is created and whenever `credential_wo_version` changes. Leave it out to set the value on the tool's page in the console. |
 | `credential_wo_version` | Change it to write `credential_wo` again, such as to rotate the key. A plan compares it, never the value. |
 | `version` | Computed. The tool's version in Tex. |
@@ -542,13 +542,15 @@ resource "tex_tool_policy" "close_ticket" {
 |---|---|
 | `tool` | Required: the tool's name. Changing it replaces the policy. |
 | `function` | Required: the function's name, as the tool lists it. Changing it replaces the policy. |
+| `agent` | The one agent the policy is for, usually `tex_agent.<name>.name`, which must use the tool (except Tex's own `tex`/`handoff`): such as `auto` for an agent whose calls a person always allowed. Unset, every agent. An agent's own `tools.mcp` policies still hold back over it. Changing it replaces the policy. |
 | `policy` | Required: `auto`, `approve` or `never`. Tex refuses `approve` or `never` while a CLI tool of the same service sends every request with its credential. |
 | `set_by` | Computed: who set the policy Tex holds, after the last apply or refresh. |
 
 A policy changed on the tool's page shows in the next plan. Destroying the
-resource puts the function back on its tool's default. `terraform import
-tex_tool_policy.close_ticket tickets/close_ticket` brings in a policy set
-in the console.
+resource puts the function back on its tool's default, or an agent's on
+the org's. `terraform import tex_tool_policy.close_ticket
+tickets/close_ticket` brings in a policy set in the console, and
+`tickets/close_ticket@<agent>` one agent's.
 
 ## Set the GitHub webhook secret
 
@@ -566,7 +568,7 @@ resource "tex_github_webhook_secret" "org" {
 
 | Attribute | Notes |
 |---|---|
-| `secret_wo` | Required, write-only and sensitive: 16 to 256 printable characters with no spaces. Tex keeps it in the org's vault and never shows it. Terraform keeps it in neither plan nor state. |
+| `secret_wo` | Write-only and sensitive: 16 to 256 printable characters with no spaces. Tex keeps it in the org's vault and never shows it. Terraform keeps it in neither plan nor state. Left out, the resource keeps a secret set in the console or the API (and refuses to create while none is set), so no file need hold it; destroying the resource still removes that secret. |
 | `secret_wo_version` | Change it to write `secret_wo` again, such as to rotate the secret. |
 | `path` | Computed: the path on Tex's address that GitHub delivers to, for the webhook's Payload URL. |
 | `set_by` | Computed: who set the secret Tex holds, after the last apply or refresh. |

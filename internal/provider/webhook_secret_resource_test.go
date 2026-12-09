@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
@@ -116,6 +117,40 @@ func TestStripeWebhookSecretMustBeStripes(t *testing.T) {
 				Config:      b.config(webhookConfig(stripeWebhook.typeName, "not-a-stripe-secret-0001", 1)),
 				ExpectError: saying("starts with whsec_"),
 			}},
+		})
+	})
+}
+
+func TestAWebhookSecretSetElsewhereIsKeptWithoutTheSecret(t *testing.T) {
+	t.Parallel()
+	const kept = `
+resource "tex_signed_webhook_secret" "org" {}
+`
+	eachBackend(t, func(t *testing.T, b backend) {
+		b.test(t, resource.TestCase{
+			CheckDestroy: b.glenHasWebhookSecret("hook", false),
+			Steps: []resource.TestStep{
+				{
+					Config:      b.config(kept),
+					ExpectError: saying("Tex holds none for the org"),
+				},
+				{
+					PreConfig: func() {
+						if err := b.api.PutWebhookSecret(context.Background(), "hook", "set-in-the-console-0001"); err != nil {
+							t.Fatal(err)
+						}
+					},
+					Config: b.config(kept),
+					Check: resource.ComposeTestCheckFunc(
+						b.glenHasWebhookSecret("hook", true),
+						resource.TestCheckResourceAttrSet("tex_signed_webhook_secret.org", "set_by"),
+					),
+				},
+				{
+					Config:           b.config(kept),
+					ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()}},
+				},
+			},
 		})
 	})
 }

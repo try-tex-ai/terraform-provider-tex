@@ -21,6 +21,7 @@ var toolPolicies = []string{"auto", "approve", "never"}
 type toolPolicyModel struct {
 	Tool     types.String `tfsdk:"tool"`
 	Function types.String `tfsdk:"function"`
+	Agent    types.String `tfsdk:"agent"`
 	Policy   types.String `tfsdk:"policy"`
 	SetBy    types.String `tfsdk:"set_by"`
 }
@@ -43,7 +44,7 @@ func (r *toolPolicyResource) Metadata(_ context.Context, req resource.MetadataRe
 
 func (r *toolPolicyResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "What Tex does when any agent of the org calls one function of a tool, as the tool's page in the console sets it: auto runs it, approve holds the call until a person allows it, never refuses it. Destroying the resource puts the function back to its tool's default.",
+		Description: "What Tex does when an agent of the org calls one function of a tool, as the tool's page in the console sets it: auto runs it, approve holds the call until a person allows it, never refuses it. For every agent, or with agent for that one alone, over the org's. Destroying the resource puts the function back to its tool's default, or for an agent to the org's.",
 		Attributes: map[string]schema.Attribute{
 			"tool": schema.StringAttribute{
 				Description:   "The tool's name, as tex_tool's name. Changing it replaces the policy.",
@@ -53,6 +54,11 @@ func (r *toolPolicyResource) Schema(_ context.Context, _ resource.SchemaRequest,
 			"function": schema.StringAttribute{
 				Description:   "The function's name, as the tool lists it, such as create_issue. Changing it replaces the policy.",
 				Required:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+			},
+			"agent": schema.StringAttribute{
+				Description:   "The one agent the policy is for, usually tex_agent.<name>.name, which must use the tool, except Tex's own tex/handoff; such as auto for the agent whose calls a person always allowed. Unset, every agent. An agent's own tools.mcp policies still hold back over it. Changing it replaces the policy.",
+				Optional:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"policy": schema.StringAttribute{
@@ -91,7 +97,7 @@ func (r *toolPolicyResource) shown(ctx context.Context, m *toolPolicyModel, diag
 		return false
 	}
 	for _, p := range policies {
-		if p.Server == m.Tool.ValueString() && p.Tool == m.Function.ValueString() {
+		if p.Server == m.Tool.ValueString() && p.Tool == m.Function.ValueString() && sameAgent(p.Agent, m.Agent) {
 			m.Policy, m.SetBy = types.StringValue(p.Policy), types.StringValue(p.SetBy)
 			return true
 		}
@@ -99,12 +105,21 @@ func (r *toolPolicyResource) shown(ctx context.Context, m *toolPolicyModel, diag
 	return false
 }
 
+// sameAgent says whether a policy Tex lists is for the agent m names, or
+// for every agent when m names none.
+func sameAgent(listed *string, m types.String) bool {
+	if listed == nil || m.IsNull() {
+		return listed == nil && m.IsNull()
+	}
+	return *listed == m.ValueString()
+}
+
 func (r *toolPolicyResource) write(ctx context.Context, m toolPolicyModel, set func(any) diag.Diagnostics, diags *diag.Diagnostics) {
 	if !requireClient(r.client, diags) {
 		return
 	}
 	tool, function, policy := m.Tool.ValueString(), m.Function.ValueString(), m.Policy.ValueString()
-	if err := r.client.PutToolPolicy(ctx, tool, function, &policy); err != nil {
+	if err := r.client.PutToolPolicy(ctx, tool, function, m.Agent.ValueStringPointer(), &policy); err != nil {
 		diags.AddError("Tex refused the policy of "+tool+"'s "+function, glenMessage(err))
 		return
 	}
@@ -155,18 +170,27 @@ func (r *toolPolicyResource) Delete(ctx context.Context, req resource.DeleteRequ
 		return
 	}
 	// A tool deleted first took its policies with it: 404 is nothing to do.
-	if err := r.client.PutToolPolicy(ctx, m.Tool.ValueString(), m.Function.ValueString(), nil); err != nil && !tex.IsNotFound(err) {
+	if err := r.client.PutToolPolicy(ctx, m.Tool.ValueString(), m.Function.ValueString(), m.Agent.ValueStringPointer(), nil); err != nil && !tex.IsNotFound(err) {
 		resp.Diagnostics.AddError("Tex refused to put "+m.Tool.ValueString()+"'s "+m.Function.ValueString()+" back to its default", glenMessage(err))
 	}
 }
 
-// ImportState takes tool/function, such as github/create_issue.
+// ImportState takes tool/function, such as github/create_issue, or
+// tool/function@agent for one agent's. A function's name may hold a /,
+// an agent's never holds an @.
 func (r *toolPolicyResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	tool, function, ok := strings.Cut(req.ID, "/")
-	if !ok || tool == "" || function == "" {
-		resp.Diagnostics.AddError("Invalid import ID", fmt.Sprintf("%q is not tool/function, such as github/create_issue.", req.ID))
+	id, agent, forAgent := req.ID, "", false
+	if i := strings.LastIndex(id, "@"); i >= 0 {
+		id, agent, forAgent = id[:i], id[i+1:], true
+	}
+	tool, function, ok := strings.Cut(id, "/")
+	if !ok || tool == "" || function == "" || (forAgent && agent == "") {
+		resp.Diagnostics.AddError("Invalid import ID", fmt.Sprintf("%q is not tool/function or tool/function@agent, such as github/create_issue or github/create_issue@triage.", req.ID))
 		return
 	}
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("tool"), tool)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("function"), function)...)
+	if forAgent {
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("agent"), agent)...)
+	}
 }

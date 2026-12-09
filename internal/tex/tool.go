@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 )
 
@@ -103,8 +104,8 @@ type ToolCredential struct {
 }
 
 // CredentialMoves names the field of to that sends s's credential
-// somewhere else: the url, or the credential's kind, header, token_url or
-// client_id. Tex refuses such a change while a value is set; "" when
+// somewhere else: the url, a cli tool's hosts, or the credential's kind,
+// header, token_url or client_id. Tex refuses such a change while a value is set; "" when
 // none differs, or either names no credential.
 func (s ToolSpec) CredentialMoves(to ToolSpec) string {
 	a, b := s.Credential, to.Credential
@@ -120,6 +121,8 @@ func (s ToolSpec) CredentialMoves(to ToolSpec) string {
 	switch {
 	case !eqString(s.URL, to.URL):
 		return "url"
+	case !sameHosts(s.CLI, to.CLI):
+		return "cli.hosts"
 	case a.Kind != b.Kind:
 		return "credential.kind"
 	case lower(a.Header) != lower(b.Header):
@@ -130,6 +133,23 @@ func (s ToolSpec) CredentialMoves(to ToolSpec) string {
 		return "credential.client_id"
 	}
 	return ""
+}
+
+// sameHosts says whether two cli blocks add a credential on the same
+// hosts, in any order, as Tex places a cli tool's credential.
+func sameHosts(a, b *ToolCLI) bool {
+	names := func(c *ToolCLI) []string {
+		if c == nil {
+			return nil
+		}
+		var out []string
+		for _, h := range c.Hosts {
+			out = append(out, h.Host)
+		}
+		slices.Sort(out)
+		return out
+	}
+	return slices.Equal(names(a), names(b))
 }
 
 func eqString(a, b *string) bool {

@@ -10,7 +10,8 @@ import (
 	"github.com/try-tex-ai/terraform-provider-tex/internal/tex"
 )
 
-type policyKey struct{ server, tool string }
+// policyKey is one policy: agent is "" for every agent's.
+type policyKey struct{ server, tool, agent string }
 
 func (f *fakeGlen) policyRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/tool-policies", f.getPolicies)
@@ -27,31 +28,37 @@ func (f *fakeGlen) getPolicies(w http.ResponseWriter, _ *http.Request) {
 		all = append(all, p)
 	}
 	slices.SortFunc(all, func(a, b tex.ToolPolicy) int {
-		return strings.Compare(a.Server+"\x00"+a.Tool, b.Server+"\x00"+b.Tool)
+		return strings.Compare(a.Server+"\x00"+a.Tool+"\x00"+deref(a.Agent), b.Server+"\x00"+b.Tool+"\x00"+deref(b.Agent))
 	})
 	answer(w, all)
 }
 
 func (f *fakeGlen) putPolicy(w http.ResponseWriter, r *http.Request) {
 	server, tool := r.PathValue("server"), r.PathValue("tool")
-	if f.liveTool(server) == nil {
+	handoff := server == "tex" && tool == "handoff"
+	if f.liveTool(server) == nil && !handoff {
 		fail(w, http.StatusNotFound, "no tool named "+server)
 		return
 	}
 	var body struct {
 		Policy *string `json:"policy"`
+		Agent  *string `json:"agent"`
 	}
 	raw, _ := io.ReadAll(r.Body)
 	if err := strictJSON(raw, &body); err != nil {
 		fail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	key := policyKey{server, tool}
+	key := policyKey{server, tool, deref(body.Agent)}
+	if body.Agent != nil && body.Policy != nil && !handoff && !f.agentUses(*body.Agent, server) {
+		fail(w, http.StatusBadRequest, "agent "+*body.Agent+" does not use the tool "+server)
+		return
+	}
 	switch {
 	case body.Policy == nil:
 		delete(f.policies, key)
 	case slices.Contains(toolPolicies, *body.Policy):
-		f.policies[key] = tex.ToolPolicy{Server: server, Tool: tool, Policy: *body.Policy, SetBy: "terraform-admin@example.com", SetAt: "2026-11-29T12:00:00Z"}
+		f.policies[key] = tex.ToolPolicy{Server: server, Tool: tool, Agent: body.Agent, Policy: *body.Policy, SetBy: "terraform-admin@example.com", SetAt: "2026-11-29T12:00:00Z"}
 	default:
 		raw, _ := json.Marshal(*body.Policy)
 		fail(w, http.StatusBadRequest, "policy "+string(raw)+" is not auto, approve or never")

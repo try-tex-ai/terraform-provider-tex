@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -199,10 +200,17 @@ func (f *fakeGlen) putCredential(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if f.credentialTool(w, name) == nil {
+	t := f.credentialTool(w, name)
+	if t == nil {
 		return
 	}
-	if v := strings.TrimSpace(body.Value); len(v) < 8 || len(v) > 4096 || strings.ContainsFunc(v, func(c rune) bool { return c <= ' ' || c > '~' }) {
+	if t.spec.Credential != nil && t.spec.Credential.Kind == "github-app" {
+		// A GitHub App's private key, PEM, as Tex parses it.
+		if !strings.Contains(body.Value, "PRIVATE KEY-----") {
+			fail(w, http.StatusBadRequest, "a GitHub App's credential is its private key, the .pem file GitHub gave when the key was generated, pasted whole")
+			return
+		}
+	} else if v := strings.TrimSpace(body.Value); len(v) < 8 || len(v) > 4096 || strings.ContainsFunc(v, func(c rune) bool { return c <= ' ' || c > '~' }) {
 		fail(w, http.StatusBadRequest, "a tool's credential is 8 to 4096 printable characters with no spaces")
 		return
 	}
@@ -296,6 +304,9 @@ func toolProblems(s tex.ToolSpec) []string {
 		case onlyAWS && s.Connect != nil:
 			out = append(out, "every host of this CLI's service is signed with its AWS role, so nobody signs in; leave connect out")
 		case onlyAWS:
+		case s.Credential != nil && s.Credential.Kind == "github-app" && s.Connect != nil:
+			out = append(out, "this CLI's service gets its GitHub App's installation token, so nobody signs in; leave connect out")
+		case s.Credential != nil && s.Credential.Kind == "github-app":
 		case s.Connect == nil:
 			out = append(out, "connect is missing: the sign-in whose token Tex adds for the CLI")
 		case s.Connect.Provider == nil:
@@ -322,7 +333,9 @@ func toolProblems(s tex.ToolSpec) []string {
 	}
 	if c := s.Credential; c != nil {
 		switch {
-		case s.URL == nil:
+		case s.CLI != nil && c.Kind != "github-app":
+			out = append(out, "a CLI's service gets its connection's token, or a GitHub App's (kind github-app); leave this credential out")
+		case s.URL == nil && s.CLI == nil:
 			out = append(out, "a credential goes with a url: a sample needs none, and a cli tool uses its connection's token")
 		case c.Kind == "api-key" && (c.TokenURL != nil || c.ClientID != nil || len(c.Scopes) > 0):
 			out = append(out, "an api-key credential has no token_url, client_id or scopes; those are a service credential's")
@@ -330,8 +343,18 @@ func toolProblems(s tex.ToolSpec) []string {
 			out = append(out, "a service credential's token is sent as Authorization: Bearer; leave header out")
 		case c.Kind == "service" && (c.TokenURL == nil || c.ClientID == nil):
 			out = append(out, "a service credential needs token_url and client_id")
-		case c.Kind != "api-key" && c.Kind != "service":
-			out = append(out, fmt.Sprintf("credential.kind %q is not api-key or service", c.Kind))
+		case c.Kind == "github-app" && c.Header != nil:
+			out = append(out, "a github-app credential's token is sent as Authorization: Bearer, or as a CLI host's auth says; leave header out")
+		case c.Kind == "github-app" && (c.TokenURL == nil || !installationTokens.MatchString(*c.TokenURL)):
+			out = append(out, "credential.token_url must be an installation's access_tokens endpoint, such as https://api.github.com/app/installations/12345/access_tokens")
+		case c.Kind == "github-app" && (c.ClientID == nil || *c.ClientID == ""):
+			out = append(out, "credential.client_id is missing: the GitHub App's Client ID, on its settings page")
+		case c.Kind == "github-app" && !alnum.MatchString(*c.ClientID):
+			out = append(out, "credential.client_id is a GitHub App's Client ID or App ID: letters and digits")
+		case c.Kind == "github-app" && slices.ContainsFunc(c.Scopes, func(r string) bool { return !repoName.MatchString(r) || r == "." || r == ".." }):
+			out = append(out, "a github-app credential's scopes are the repositories its tokens reach, by name alone, such as tex")
+		case c.Kind != "api-key" && c.Kind != "service" && c.Kind != "github-app":
+			out = append(out, fmt.Sprintf("credential.kind %q is not api-key, service or github-app", c.Kind))
 		}
 	}
 	if c := s.Connect; c != nil {
@@ -359,3 +382,10 @@ func strictJSON(b []byte, v any) error {
 	dec.DisallowUnknownFields()
 	return dec.Decode(v)
 }
+
+var (
+	// installationTokens is an installation's access_tokens endpoint, as Tex takes it.
+	installationTokens = regexp.MustCompile(`^https?://[^/]+(/.*)?/app/installations/[0-9]+/access_tokens$`)
+	alnum              = regexp.MustCompile(`^[A-Za-z0-9]+$`)
+	repoName           = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
+)

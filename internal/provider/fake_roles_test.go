@@ -33,7 +33,7 @@ func (f *fakeGlen) role(name string) tex.Role {
 func (f *fakeGlen) missingRoles(spec tex.AgentSpec) string {
 	var missing []string
 	for _, a := range spec.AllowedMessageSenders {
-		if a != "admin" && a != "member" && f.roles[a] == nil {
+		if a != "admin" && a != "member" && !strings.HasPrefix(a, "agent:") && f.roles[a] == nil {
 			missing = append(missing, a)
 		}
 	}

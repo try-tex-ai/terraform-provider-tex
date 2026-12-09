@@ -369,3 +369,29 @@ func TestAgentImportOfAnAgentMadeElsewhere(t *testing.T) {
 		})
 	})
 }
+
+func TestAnAgentTakesHandoffsFromTheAgentsItNames(t *testing.T) {
+	t.Parallel()
+	eachBackend(t, func(t *testing.T, b backend) {
+		b.test(t, resource.TestCase{
+			CheckDestroy: b.agentGone("reviewer"),
+			Steps: []resource.TestStep{{
+				Config: b.config(`
+resource "tex_agent" "reviewer" {
+  name                    = "reviewer"
+  instructions            = "Review the PR the patcher hands you."
+  model                   = "claude-opus-5-5"
+  allowed_message_senders = ["member", "agent:cve-patcher"]
+}
+`),
+				Check: b.glenHas(tex.AgentSpec{
+					Agent:                 "reviewer",
+					Instructions:          "Review the PR the patcher hands you.",
+					Harness:               "claude-code",
+					Model:                 "claude-opus-5-5",
+					AllowedMessageSenders: []string{"member", "agent:cve-patcher"},
+				}, 1),
+			}},
+		})
+	})
+}

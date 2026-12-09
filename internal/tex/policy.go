@@ -7,13 +7,15 @@ import (
 )
 
 // ToolPolicy is one policy an admin set on a tool's function: auto, approve
-// or never, for every agent of the org.
+// or never, for every agent of the org, or for one agent over that.
 type ToolPolicy struct {
 	Server string `json:"server"`
 	Tool   string `json:"tool"`
-	Policy string `json:"policy"`
-	SetBy  string `json:"set_by"`
-	SetAt  string `json:"set_at"`
+	// Agent is the one agent it is set for; nil for every agent.
+	Agent  *string `json:"agent"`
+	Policy string  `json:"policy"`
+	SetBy  string  `json:"set_by"`
+	SetAt  string  `json:"set_at"`
 }
 
 // ToolPolicies lists every policy the org's admins set; a function with
@@ -25,9 +27,14 @@ func (c *Client) ToolPolicies(ctx context.Context) ([]ToolPolicy, error) {
 }
 
 // PutToolPolicy sets server's function tool to policy, or back to its
-// default when policy is nil.
-func (c *Client) PutToolPolicy(ctx context.Context, server, tool string, policy *string) error {
-	return c.do(ctx, http.MethodPut, "/api/tool-policies/"+url.PathEscape(server)+"/"+url.PathEscape(tool), map[string]*string{"policy": policy}, nil)
+// default when policy is nil: for every agent when agent is nil, or for
+// that agent alone, over the org's.
+func (c *Client) PutToolPolicy(ctx context.Context, server, tool string, agent, policy *string) error {
+	body := map[string]*string{"policy": policy}
+	if agent != nil {
+		body["agent"] = agent
+	}
+	return c.do(ctx, http.MethodPut, "/api/tool-policies/"+url.PathEscape(server)+"/"+url.PathEscape(tool), body, nil)
 }
 
 // GitHubWebhook is where the org's GitHub webhook delivers and whether its
