@@ -17,6 +17,7 @@
     "notify.slack.post_to.*.channel",
     "sandbox.egress[]",
     "sandbox.image",
+    "sandbox.web",
     "sandbox.web_search",
     "skills[].files.*.base64",
     "skills[].files.*.executable",

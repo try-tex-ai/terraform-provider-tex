@@ -150,6 +150,10 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 						Description: "The model provider's server-side web search. It runs at the provider, past the egress list, with a query the agent writes. Off when unset.",
 						Optional:    true,
 					},
+					"web": schema.StringAttribute{
+						Description: "How the agent reads web pages: allowlist, only the hosts in egress; open, also with Tex's web_fetch tool, which fetches outside the sandbox only URLs the session has already seen. allowlist when unset.",
+						Optional:    true,
+					},
 				},
 			},
 			"budget": schema.SingleNestedBlock{

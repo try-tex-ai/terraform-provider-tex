@@ -81,6 +81,7 @@ resource "tex_agent" "alert_triage" {
   sandbox {
     egress     = ["api.github.com", "*.githubusercontent.com"]
     web_search = true
+    web        = "open"
   }
 
   budget {
@@ -104,7 +105,7 @@ resource "tex_agent" "alert_triage" {
 | `harness` | Optional. Unset, Tex picks it and the attribute holds Tex's choice: `claude-code` for a Claude model, and `codex` for an OpenAI model on a Tex that runs Codex. Set it only to pin one Tex would also pick. |
 | `trigger` | Repeated block. Each sets exactly one of `schedule` (five-field cron, UTC), `feed` (a feed's name, usually `tex_feed.<name>.name`, or one the deployment polls) `webhook` (`<source>:<event>`, such as `github:pull_request`) and `slack` (a Slack channel's id, such as `C0123ABCD`: a top-level message there that mentions Tex's bot starts a session, which answers in the message's thread; Tex's Slack app must be added to the org and its bot invited to the channel). Messages need no trigger: any member can message any agent with their own token. |
 | `tools` | Block. `mcp`: the tools the agent uses, a list of `{ server, as, policies }`, where `server` is a tool's name, usually `tex_tool.<name>.name`, `as` is `user`, `agent` or `service` (unset), and `policies` holds back the tool's functions for this agent, by function name: `approve` (a call waits for a person's approval in its session) or `never` (Tex refuses it). A function gets the stricter of the agent's policy and the org's, which admins set with `tex_tool_policy` or on the tool's page in the console, so an agent makes one stricter, never looser. Tex refuses a policy while a CLI tool of the same service that the agent has sends every request with its credential. See [Define a tool](#define-a-tool). |
-| `sandbox` | Block. `image`: a container image for the sandbox. `egress`: the hosts the sandbox may connect to, besides Tex: a hostname such as `api.github.com`, or `*.` and a domain such as `*.githubusercontent.com`; unset, it reaches Tex only. `web_search`: the model provider's server-side web search, which runs at the provider, past the egress list; off when unset. |
+| `sandbox` | Block. `image`: a container image for the sandbox. `egress`: the hosts the sandbox may connect to, besides Tex: a hostname such as `api.github.com`, or `*.` and a domain such as `*.githubusercontent.com`; unset, it reaches Tex only. `web_search`: the model provider's server-side web search, which runs at the provider, past the egress list; off when unset. `web`: `allowlist` or `open`; `open` adds Tex's web_fetch tool, which fetches outside the sandbox only URLs the session has already seen; `allowlist` when unset. |
 | `budget` | Block. `tokens_per_session`, `sessions_per_day` and `max_turns`. |
 | `notify` | Block. `email`, a block: `to`, required, the org members Tex emails, by their sign-in address, usually `tex_member.<name>.email`; and `on`, what it emails them on, each at most once: `finished` (a session settled done, with no ask open), `failed` (a session failed, not stopped by a budget) and `needs_you` (it asked, Tex held one of its calls, or a budget stopped it). Unset, Tex emails no one. Tex refuses an address that is not a member's. |
 | `knowledge_base` | The knowledge base the agent reads, usually `tex_knowledge_base.<name>.name`. |

@@ -51,6 +51,7 @@ type sandboxModel struct {
 	Image     types.String `tfsdk:"image"`
 	Egress    []string     `tfsdk:"egress"`
 	WebSearch types.Bool   `tfsdk:"web_search"`
+	Web       types.String `tfsdk:"web"`
 }
 
 type budgetModel struct {
@@ -105,7 +106,7 @@ func (m agentModel) spec() tex.AgentSpec {
 		}
 	}
 	if m.Sandbox != nil {
-		s.Sandbox = tex.Sandbox{Image: m.Sandbox.Image.ValueStringPointer(), Egress: m.Sandbox.Egress, WebSearch: m.Sandbox.WebSearch.ValueBool()}
+		s.Sandbox = tex.Sandbox{Image: m.Sandbox.Image.ValueStringPointer(), Egress: m.Sandbox.Egress, WebSearch: m.Sandbox.WebSearch.ValueBool(), Web: m.Sandbox.Web.ValueString()}
 	}
 	if m.Budget != nil {
 		s.Budget = tex.Budget{
@@ -178,8 +179,11 @@ func canonicalModel(a tex.Agent) agentModel {
 			m.Tools.MCP = append(m.Tools.MCP, mcpUseModel{Server: types.StringValue(u.Server), As: as, Policies: u.Policies})
 		}
 	}
-	if sb := s.Sandbox; sb.Image != nil || len(sb.Egress) > 0 || sb.WebSearch {
-		m.Sandbox = &sandboxModel{Image: types.StringPointerValue(sb.Image), Egress: nonEmpty(sb.Egress), WebSearch: types.BoolNull()}
+	if sb := s.Sandbox; sb.Image != nil || len(sb.Egress) > 0 || sb.WebSearch || sb.Web != "" {
+		m.Sandbox = &sandboxModel{Image: types.StringPointerValue(sb.Image), Egress: nonEmpty(sb.Egress), WebSearch: types.BoolNull(), Web: types.StringNull()}
+		if sb.Web != "" {
+			m.Sandbox.Web = types.StringValue(sb.Web)
+		}
 		if sb.WebSearch {
 			m.Sandbox.WebSearch = types.BoolValue(true)
 		}

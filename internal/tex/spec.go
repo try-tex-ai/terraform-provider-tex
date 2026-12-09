@@ -126,6 +126,8 @@ type Sandbox struct {
 	Egress []string `json:"egress"`
 	// WebSearch is left out when off, as Tex writes it.
 	WebSearch bool `json:"web_search,omitempty"`
+	// Web is "allowlist" or "open", left out when allowlist, as Tex writes it.
+	Web string `json:"web,omitempty"`
 }
 
 type Budget struct {

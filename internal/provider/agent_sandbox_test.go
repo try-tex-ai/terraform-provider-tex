@@ -35,9 +35,10 @@ func TestAgentSandboxEgressAndWebSearch(t *testing.T) {
   sandbox {
     egress     = ["api.github.com", "*.githubusercontent.com"]
     web_search = true
+    web        = "open"
   }
 `
-	opened := tex.Sandbox{Egress: []string{"api.github.com", "*.githubusercontent.com"}, WebSearch: true}
+	opened := tex.Sandbox{Egress: []string{"api.github.com", "*.githubusercontent.com"}, WebSearch: true, Web: "open"}
 	eachBackend(t, func(t *testing.T, b backend) {
 		b.test(t, resource.TestCase{
 			CheckDestroy: b.agentGone("web-reader"),
