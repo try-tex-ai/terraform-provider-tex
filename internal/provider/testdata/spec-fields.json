@@ -47,6 +47,7 @@
     "name"
   ],
   "tool": [
+    "builtin",
     "cli.allow[]",
     "cli.aws_role",
     "cli.env.*",

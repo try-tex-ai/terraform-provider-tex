@@ -112,6 +112,33 @@ func TestToolURLCreateUpdateImportDestroy(t *testing.T) {
 	})
 }
 
+func TestToolBuiltinIsTexsOwn(t *testing.T) {
+	t.Parallel()
+	eachBackend(t, func(t *testing.T, b backend) {
+		b.test(t, resource.TestCase{
+			CheckDestroy: b.toolsGone("mail"),
+			Steps: []resource.TestStep{
+				{
+					Config: b.config(`
+resource "tex_tool" "mail" {
+  name    = "mail"
+  builtin = "mail"
+}
+`),
+					Check: b.glenHasTool(tex.ToolSpec{Name: "mail", Builtin: str("mail")}, 1),
+				},
+				{
+					ResourceName:                         "tex_tool.mail",
+					ImportState:                          true,
+					ImportStateId:                        "mail",
+					ImportStateVerify:                    true,
+					ImportStateVerifyIdentifierAttribute: "name",
+				},
+			},
+		})
+	})
+}
+
 func TestToolSampleSwitchesToURL(t *testing.T) {
 	t.Parallel()
 	eachBackend(t, func(t *testing.T, b backend) {
@@ -572,11 +599,12 @@ func TestToolShapeIsCheckedAtPlan(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct{ body, says string }{
 		"url and sample": {`url = "https://a.example/mcp"
-  sample = "meetings"`, "sets exactly one of url, sample and a cli block; this one sets 2"},
-		"none":                {``, "sets exactly one of url, sample and a cli block; this one sets 0"},
-		"glen":                {`url = "https://a.example/mcp"`, ""},
-		"tex":                 {`url = "https://a.example/mcp"`, ""},
-		"sample with connect": {"sample = \"meetings\"\n  connect {}", "A sample needs no sign-in"},
+  sample = "meetings"`, "sets exactly one of url, sample, builtin and a cli block; this one sets 2"},
+		"none":                 {``, "sets exactly one of url, sample, builtin and a cli block; this one sets 0"},
+		"builtin with connect": {"builtin = \"mail\"\n  connect {}", "One of Tex's own tools needs no sign-in"},
+		"glen":                 {`url = "https://a.example/mcp"`, ""},
+		"tex":                  {`url = "https://a.example/mcp"`, ""},
+		"sample with connect":  {"sample = \"meetings\"\n  connect {}", "A sample needs no sign-in"},
 		"cli without connect": {`cli {
     hosts = [{ host = "api.github.com" }]
   }`, "A cli tool needs connect with a provider"},

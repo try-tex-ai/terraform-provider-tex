@@ -21,6 +21,7 @@ type toolModel struct {
 	Name       types.String         `tfsdk:"name"`
 	URL        types.String         `tfsdk:"url"`
 	Sample     types.String         `tfsdk:"sample"`
+	Builtin    types.String         `tfsdk:"builtin"`
 	CLI        *toolCLIModel        `tfsdk:"cli"`
 	Connect    *toolConnectModel    `tfsdk:"connect"`
 	Credential *toolCredentialModel `tfsdk:"credential"`
@@ -66,7 +67,7 @@ type toolConnectModel struct {
 }
 
 func (m toolModel) spec() tex.ToolSpec {
-	s := tex.ToolSpec{Name: m.Name.ValueString(), URL: m.URL.ValueStringPointer(), Sample: m.Sample.ValueStringPointer()}
+	s := tex.ToolSpec{Name: m.Name.ValueString(), URL: m.URL.ValueStringPointer(), Sample: m.Sample.ValueStringPointer(), Builtin: m.Builtin.ValueStringPointer()}
 	if m.Connect != nil {
 		s.Connect = &tex.ToolConnect{Provider: m.Connect.Provider.ValueStringPointer(), Scopes: m.Connect.Scopes}
 	}
@@ -103,6 +104,7 @@ func toolModelOf(t tex.Tool) toolModel {
 		Name:    types.StringValue(s.Name),
 		URL:     types.StringPointerValue(s.URL),
 		Sample:  types.StringPointerValue(s.Sample),
+		Builtin: types.StringPointerValue(s.Builtin),
 		Version: types.Int64Value(t.Version),
 		// Tex never answers the value, nor which version of it was set.
 		CredentialWO:        types.StringNull(),
@@ -200,7 +202,7 @@ func (r *toolResource) Metadata(_ context.Context, req resource.MetadataRequest,
 
 func (r *toolResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "A tool of the org, which agents name in tools.mcp: an MCP server at a url, a sample Tex answers itself, or a service the agents' CLIs call. " +
+		Description: "A tool of the org, which agents name in tools.mcp: an MCP server at a url, a sample Tex answers itself, one of Tex's own tools, or a service the agents' CLIs call. " +
 			"Tex keeps it behind /v1/mcp-servers/{name}. Every apply that changes it is a new version in Tex. " +
 			"People and agents sign in to a tool in the console; the resource declares the tool, not anyone's connection.",
 		Attributes: map[string]schema.Attribute{
@@ -210,11 +212,15 @@ func (r *toolResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"url": schema.StringAttribute{
-				Description: "Where the MCP server answers, http or https. Set exactly one of url, sample and cli.",
+				Description: "Where the MCP server answers, http or https. Set exactly one of url, sample, builtin and cli.",
 				Optional:    true,
 			},
 			"sample": schema.StringAttribute{
-				Description: "A sample MCP server Tex answers itself, such as meetings. Set exactly one of url, sample and cli.",
+				Description: "A sample MCP server Tex answers itself, such as meetings. Set exactly one of url, sample, builtin and cli.",
+				Optional:    true,
+			},
+			"builtin": schema.StringAttribute{
+				Description: "One of Tex's own tools, which Tex runs with the org's data: mail, whose send_mail sends from each agent's own address and starts held for a person's Allow. Set exactly one of url, sample, builtin and cli.",
 				Optional:    true,
 			},
 			"version": schema.Int64Attribute{
@@ -329,9 +335,9 @@ func (r *toolResource) Configure(_ context.Context, req resource.ConfigureReques
 // ValidateConfig checks what Tex would refuse of the tool's shape. Tex
 // checks the rest at apply.
 func (r *toolResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
-	var name, url, sample, wo types.String
+	var name, url, sample, builtin, wo types.String
 	var cli, connect, credential types.Object
-	for p, v := range map[string]any{"name": &name, "url": &url, "sample": &sample, "cli": &cli, "connect": &connect, "credential": &credential, "credential_wo": &wo} {
+	for p, v := range map[string]any{"name": &name, "url": &url, "sample": &sample, "builtin": &builtin, "cli": &cli, "connect": &connect, "credential": &credential, "credential_wo": &wo} {
 		resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root(p), v)...)
 	}
 	if resp.Diagnostics.HasError() {
@@ -341,7 +347,7 @@ func (r *toolResource) ValidateConfig(ctx context.Context, req resource.Validate
 		resp.Diagnostics.AddAttributeError(path.Root("name"), "Invalid tool name",
 			fmt.Sprintf("Tool name %q must be kebab-case and not tex or glen.", name.ValueString()))
 	}
-	kinds := []attr.Value{url, sample, cli}
+	kinds := []attr.Value{url, sample, builtin, cli}
 	set := 0
 	for _, k := range kinds {
 		if k.IsUnknown() {
@@ -353,10 +359,13 @@ func (r *toolResource) ValidateConfig(ctx context.Context, req resource.Validate
 	}
 	if set != 1 {
 		resp.Diagnostics.AddError("Invalid tool",
-			fmt.Sprintf("A tex_tool sets exactly one of url, sample and a cli block; this one sets %d.", set))
+			fmt.Sprintf("A tex_tool sets exactly one of url, sample, builtin and a cli block; this one sets %d.", set))
 	}
 	if !sample.IsNull() && !connect.IsNull() {
 		resp.Diagnostics.AddAttributeError(path.Root("connect"), "Invalid tool", "A sample needs no sign-in; leave connect out.")
+	}
+	if !builtin.IsNull() && !connect.IsNull() {
+		resp.Diagnostics.AddAttributeError(path.Root("connect"), "Invalid tool", "One of Tex's own tools needs no sign-in; leave connect out.")
 	}
 	if credential.IsNull() && !wo.IsNull() {
 		resp.Diagnostics.AddAttributeError(path.Root("credential_wo"), "Missing credential block",
@@ -364,7 +373,7 @@ func (r *toolResource) ValidateConfig(ctx context.Context, req resource.Validate
 	}
 	if !credential.IsNull() && !credential.IsUnknown() {
 		if url.IsNull() {
-			resp.Diagnostics.AddAttributeError(path.Root("credential"), "Invalid tool", "A credential is added to calls to an MCP server at a url: a sample needs none, and a cli tool uses its connection's token.")
+			resp.Diagnostics.AddAttributeError(path.Root("credential"), "Invalid tool", "A credential is added to calls to an MCP server at a url: a sample or one of Tex's own tools needs none, and a cli tool uses its connection's token.")
 		}
 		validateCredential(credential, &resp.Diagnostics)
 	}

@@ -302,7 +302,8 @@ true }`. Import works as for agents:
 ## Define a tool
 
 A tool is something the org's agents use: an MCP server at a `url`, a
-`sample` Tex answers itself, or a service the agents' CLIs call (`cli`).
+`sample` Tex answers itself, one of Tex's own tools (`builtin`), or a
+service the agents' CLIs call (`cli`).
 The console shows the org's tools under Tools. An agent names a tool in
 `tools.mcp`:
 
@@ -399,8 +400,9 @@ resource "tex_agent" "alert_triage" {
 | Argument | Notes |
 |---|---|
 | `name` | Required. Kebab-case, not `glen`. Changing it replaces the tool. Tool names and agent names are separate. |
-| `url` | Where the MCP server answers, http or https. Set exactly one of `url`, `sample` and `cli`. |
+| `url` | Where the MCP server answers, http or https. Set exactly one of `url`, `sample`, `builtin` and `cli`. |
 | `sample` | A sample MCP server Tex answers itself: `meetings`. |
+| `builtin` | One of Tex's own tools: `mail`, whose `send_mail` sends from each agent's own address and starts held for a person's Allow. |
 | `cli` | Block. A service the agents' CLIs call. Tex adds the connection's token to requests to its `hosts` outside the sandbox, so the token never enters it. `hosts` is a list of `{ host, auth, user, requests, others }`: `host` is one lowercase hostname, and `auth` is how the token is written, `bearer` (unset) or `basic` with `user` as the user. `requests`, when set, are the only requests the proxy sends on the host with the token, each `{ method, path }`. With `others` unset or `refuse`, any other gets Tex's 403, never reaches the service and is on the session refused; with `others = "anonymous"` it goes with no token at all. In a `path`, `*` matches within one segment and a final `**` the rest of the path. Paths compare without case, and one with an empty, `.` or `..` segment, or a character other than a letter, a digit and `-._~+,=:@`, is named by no rule. `allow` lists hosts the sandbox reaches untouched, such as `*.githubusercontent.com`. `env` sets variables in the sandbox to a stand-in, for a client that will not run without a token. A host with `auth = "aws"` is an AWS endpoint, such as `logs.us-west-2.amazonaws.com`: Tex signs its requests with SigV4 for `aws_service` and `aws_region`, with a session of `aws_role`, an IAM role whose name begins `glen-tool-` and which Tex assumes for each session from the org's own session, with the org's id as the external id. The role's policy is what the tool may do, so an AWS host takes no `requests`. A `cli` tool needs `connect` with a `provider`, unless every host is AWS's, when it has none. |
 | `connect` | Block. People and agents sign in to the tool, in the console. `provider` is an AgentCore Identity OAuth2 provider made outside Tex; unset, Tex makes its own when the tool is created. `scopes` are what a connection asks for; changing them means everyone connects again. A sample takes no `connect`. |
 | `credential` | Block. The tool's own credential, which Tex adds to every call an agent makes to it as the service, outside the sandbox. `kind` is `api-key`, a key sent as it is in `header`, or as `Authorization: Bearer` with `header` unset; or `service`, an OAuth2 client's secret that Tex trades at `token_url` for a token by the client credentials grant, as `client_id`, asking for `scopes`. Only a `url` tool takes one. Removing the block deletes the value from the org's vault. |
@@ -414,7 +416,7 @@ While one is set, Tex refuses a change of `url`, `kind`, `header`,
 `credential_wo` and bumps `credential_wo_version`; the provider then
 removes the old value, changes the tool and sets the new one.
 
-Plan checks the tool's shape: exactly one of `url`, `sample` and `cli`,
+Plan checks the tool's shape: exactly one of `url`, `sample`, `builtin` and `cli`,
 `connect` where it is needed or refused, host names, `auth` and `user`.
 Tex checks the rest at apply and the apply fails with Tex's message.
 

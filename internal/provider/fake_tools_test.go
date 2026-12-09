@@ -266,8 +266,8 @@ func toolProblems(s tex.ToolSpec) []string {
 		out = append(out, fmt.Sprintf("MCP server name %q must be kebab-case and not tex or glen", s.Name))
 	}
 	if c := s.CLI; c != nil {
-		if s.URL != nil || s.Sample != nil {
-			out = append(out, "a tool is an MCP server at a url, a sample, or a CLI's service, not two of them")
+		if s.URL != nil || s.Sample != nil || s.Builtin != nil {
+			out = append(out, "a tool is an MCP server at a url, a sample, one of Tex's own, or a CLI's service, not two of them")
 		}
 		if len(c.Hosts) == 0 {
 			out = append(out, "cli.hosts is empty: the hosts Tex adds the credential to, such as api.github.com")
@@ -301,6 +301,13 @@ func toolProblems(s tex.ToolSpec) []string {
 		case s.Connect.Provider == nil:
 			out = append(out, "a CLI's service has no sign-in Tex can set up itself: name an Identity OAuth2 provider in connect.provider")
 		}
+	} else if b := s.Builtin; b != nil {
+		switch {
+		case s.URL != nil || s.Sample != nil:
+			out = append(out, "a tool is an MCP server at a url, a sample, or one of Tex's own, not two of them")
+		case *b != "mail":
+			out = append(out, fmt.Sprintf("builtin %q is not one Tex has; it has mail", *b))
+		}
 	} else {
 		switch {
 		case s.URL != nil && s.Sample != nil:
@@ -328,8 +335,8 @@ func toolProblems(s tex.ToolSpec) []string {
 		}
 	}
 	if c := s.Connect; c != nil {
-		if s.Sample != nil {
-			out = append(out, "a sample needs no sign-in; leave connect out")
+		if s.Sample != nil || s.Builtin != nil {
+			out = append(out, "a sample or one of Tex's own tools needs no sign-in; leave connect out")
 		}
 		if p := c.Provider; p != nil && strings.TrimSpace(*p) == "" {
 			out = append(out, "connect.provider is empty: name an Identity OAuth2 provider, or leave it out for Tex to make one")

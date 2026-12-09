@@ -79,12 +79,13 @@ func normalizedUses(uses []McpUse) []McpUse {
 }
 
 // ToolSpec is an org's tool, the record behind /v1/mcp-servers/{name}:
-// an MCP server at a url, a sample Tex answers itself, or a service the
-// agent's CLIs call.
+// an MCP server at a url, a sample Tex answers itself, one of Tex's own
+// tools (builtin), or a service the agent's CLIs call.
 type ToolSpec struct {
 	Name       string          `json:"name"`
 	URL        *string         `json:"url,omitempty"`
 	Sample     *string         `json:"sample,omitempty"`
+	Builtin    *string         `json:"builtin,omitempty"`
 	Connect    *ToolConnect    `json:"connect,omitempty"`
 	CLI        *ToolCLI        `json:"cli,omitempty"`
 	Credential *ToolCredential `json:"credential,omitempty"`
