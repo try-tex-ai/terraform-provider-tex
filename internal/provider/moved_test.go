@@ -28,7 +28,7 @@ func everyResource(b backend) (string, []string) {
 	config := secopsConfig("One page per host group.\n") + triageOnSecops + zeroWireConfig("") +
 		policyConfig("never") +
 		"\nresource \"tex_role\" \"security\" {\n  name = \"security\"\n}\n" +
-		modelKeyConfig("sk-ant-0000-0001", 1) + webhookConfig("first-webhook-secret-0001", 1) +
+		modelKeyConfig("sk-ant-0000-0001", 1) + webhookConfig(githubWebhook.typeName, "first-webhook-secret-0001", 1) +
 		"\nresource \"tex_auto_refill\" \"org\" {\n  enabled = true\n}\n"
 	addrs := []string{
 		"tex_knowledge_base.secops", "tex_agent.triage", "tex_feed.zero_wire", "tex_tool.tickets",

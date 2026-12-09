@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"unicode"
 
 	"github.com/try-tex-ai/terraform-provider-tex/internal/tex"
 )
@@ -31,10 +32,10 @@ type fakeGlen struct {
 	modelKeys   map[string]string
 	// The org's auto refill, Tex's defaults until a PUT.
 	autoRefill tex.AutoRefill
-	// Each tool function's policy an admin set, and the GitHub webhook's
-	// secret, "" when none is set.
-	policies      map[policyKey]tex.ToolPolicy
-	webhookSecret string
+	// Each tool function's policy an admin set, and each webhook's secret
+	// by source (github, stripe, hook), absent when none is set.
+	policies       map[policyKey]tex.ToolPolicy
+	webhookSecrets map[string]string
 }
 
 type fakeKnowledgeBase struct {
@@ -55,7 +56,7 @@ type fakeAgent struct {
 }
 
 func startFake(t *testing.T, adminKey string) string {
-	f := &fakeGlen{adminKey: adminKey, agents: map[string]*fakeAgent{}, knowledge_bases: map[string]*fakeKnowledgeBase{}, tools: map[string]*fakeTool{}, feeds: map[string]*fakeFeed{}, members: map[string]*fakeMember{}, roles: map[string]*fakeRole{}, credentials: map[string]string{}, modelKeys: map[string]string{}, autoRefill: defaultAutoRefill, policies: map[policyKey]tex.ToolPolicy{}}
+	f := &fakeGlen{adminKey: adminKey, agents: map[string]*fakeAgent{}, knowledge_bases: map[string]*fakeKnowledgeBase{}, tools: map[string]*fakeTool{}, feeds: map[string]*fakeFeed{}, members: map[string]*fakeMember{}, roles: map[string]*fakeRole{}, credentials: map[string]string{}, modelKeys: map[string]string{}, autoRefill: defaultAutoRefill, policies: map[policyKey]tex.ToolPolicy{}, webhookSecrets: map[string]string{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/validate/agent", f.validate)
 	mux.HandleFunc("GET /v1/agents/{name}", f.getAgent)
@@ -355,6 +356,17 @@ func glenAgentRules(s tex.AgentSpec) string {
 		}
 		if t.Webhook != nil && !strings.Contains(*t.Webhook, ":") {
 			return fmt.Sprintf("webhook %q must be <source>:<event>", *t.Webhook)
+		}
+		if len(t.Conversation) > 0 && t.Webhook == nil {
+			return "only a webhook trigger has a conversation"
+		}
+		if len(t.Conversation) > 4 {
+			return fmt.Sprintf("webhook %q names %d conversation pointers, and the most is 4", *t.Webhook, len(t.Conversation))
+		}
+		for _, p := range t.Conversation {
+			if !strings.HasPrefix(p, "/") || len(p) < 2 || len(p) > 256 || strings.ContainsFunc(p, func(c rune) bool { return c == ',' || unicode.IsSpace(c) || unicode.IsControl(c) }) {
+				return fmt.Sprintf("webhook %q's conversation %q must be a JSON Pointer into the delivery's body, such as /issue/number", *t.Webhook, p)
+			}
 		}
 	}
 	if s.Notify != nil && s.Notify.Email != nil {

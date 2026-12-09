@@ -104,13 +104,19 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				},
 			},
 			"trigger": schema.ListNestedBlock{
-				Description: "What starts a session. Each block sets exactly one of schedule, feed, webhook and slack.",
+				Description: "What starts a session. Each block sets exactly one of schedule, feed, webhook and slack; a webhook trigger may also set conversation.",
 				NestedObject: schema.NestedBlockObject{
 					Attributes: map[string]schema.Attribute{
 						"schedule": schema.StringAttribute{Description: "A five-field cron expression, UTC.", Optional: true},
 						"feed":     schema.StringAttribute{Description: "A feed this Tex has, by name; the console's agent form lists them.", Optional: true},
 						"webhook":  schema.StringAttribute{Description: "<source>:<event>, such as github:pull_request.", Optional: true},
-						"slack":    schema.StringAttribute{Description: "A Slack channel's id, such as C0123ABCD: a top-level message there that mentions Tex's bot starts a session, which answers in the message's thread. Tex's Slack app must be added to the org and its bot invited to the channel.", Optional: true},
+						"conversation": schema.ListAttribute{
+							Description: "A webhook trigger's conversation key: up to 4 JSON Pointers into the delivery's body, such as [\"/repository/id\", \"/issue/number\"]. A delivery whose values match an open conversation's joins its session instead of starting one; the conversation moves to a new session once that one has used its turn or token budget or was stopped. Unset: each delivery starts a session.",
+							ElementType: types.StringType,
+							Optional:    true,
+							Validators:  []validator.List{pointerCount{}},
+						},
+						"slack": schema.StringAttribute{Description: "A Slack channel's id, such as C0123ABCD: a top-level message there that mentions Tex's bot starts a session, which answers in the message's thread. Tex's Slack app must be added to the org and its bot invited to the channel.", Optional: true},
 					},
 				},
 			},
@@ -232,7 +238,10 @@ func (r *agentResource) ValidateConfig(ctx context.Context, req resource.Validat
 			continue
 		}
 		set, known := 0, true
-		for _, v := range obj.Attributes() {
+		for name, v := range obj.Attributes() {
+			if name == "conversation" {
+				continue
+			}
 			known = known && !v.IsUnknown()
 			if !v.IsNull() {
 				set++
@@ -241,6 +250,11 @@ func (r *agentResource) ValidateConfig(ctx context.Context, req resource.Validat
 		if known && set != 1 {
 			resp.Diagnostics.AddAttributeError(path.Root("trigger").AtListIndex(i), "Invalid trigger",
 				fmt.Sprintf("A trigger sets exactly one of schedule, feed, webhook and slack; this one sets %d.", set))
+		}
+		attrs := obj.Attributes()
+		if c, w := attrs["conversation"], attrs["webhook"]; c != nil && w != nil && !c.IsNull() && !c.IsUnknown() && w.IsNull() && !w.IsUnknown() {
+			resp.Diagnostics.AddAttributeError(path.Root("trigger").AtListIndex(i).AtName("conversation"), "Invalid trigger",
+				"Only a webhook trigger has a conversation.")
 		}
 	}
 	// Checked once every skill is known, file() of a path Terraform
@@ -438,6 +452,25 @@ func (actsAs) ValidateString(_ context.Context, req validator.StringRequest, res
 			`as is "user", but an agent always uses a tool with its own account, whoever sent the message: write as = "agent", and an admin connects an account for the agent on the tool's page in the console.`)
 	default:
 		resp.Diagnostics.AddAttributeError(req.Path, "Invalid value", fmt.Sprintf("as is %q, which is not agent or service.", v))
+	}
+}
+
+// pointerCount checks that a conversation key names 1 to 4 pointers, as
+// Tex takes: an empty list would read back from Tex as none, a diff on
+// every plan.
+type pointerCount struct{}
+
+func (pointerCount) Description(context.Context) string { return "1 to 4 JSON Pointers" }
+
+func (v pointerCount) MarkdownDescription(ctx context.Context) string { return v.Description(ctx) }
+
+func (pointerCount) ValidateList(_ context.Context, req validator.ListRequest, resp *validator.ListResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	if n := len(req.ConfigValue.Elements()); n < 1 || n > 4 {
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid conversation",
+			fmt.Sprintf("A conversation names 1 to 4 JSON Pointers into the delivery's body; this one names %d. Leave it out for a session per delivery.", n))
 	}
 }
 

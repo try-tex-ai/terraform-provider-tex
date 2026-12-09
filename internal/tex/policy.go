@@ -43,19 +43,35 @@ type GitHubWebhook struct {
 	} `json:"secret"`
 }
 
-func (c *Client) GitHubWebhook(ctx context.Context) (GitHubWebhook, error) {
+// Webhook shows the org's webhook from source: github, stripe or hook.
+func (c *Client) Webhook(ctx context.Context, source string) (GitHubWebhook, error) {
 	var w GitHubWebhook
-	err := c.do(ctx, http.MethodGet, "/v1/webhooks/github", nil, &w)
+	err := c.do(ctx, http.MethodGet, "/v1/webhooks/"+source, nil, &w)
 	return w, err
 }
 
-// PutGitHubWebhookSecret sets the secret GitHub signs the org's webhook
+// PutWebhookSecret sets the secret the source signs the org's webhook
 // deliveries with. Tex keeps it in the org's vault and never answers it.
+func (c *Client) PutWebhookSecret(ctx context.Context, source, secret string) error {
+	return c.do(ctx, http.MethodPut, "/v1/webhooks/"+source+"/secret", map[string]string{"secret": secret}, nil)
+}
+
+// DeleteWebhookSecret removes it: Tex refuses every delivery after.
+func (c *Client) DeleteWebhookSecret(ctx context.Context, source string) error {
+	return c.do(ctx, http.MethodDelete, "/v1/webhooks/"+source+"/secret", nil, nil)
+}
+
+func (c *Client) GitHubWebhook(ctx context.Context) (GitHubWebhook, error) {
+	return c.Webhook(ctx, "github")
+}
+
+// PutGitHubWebhookSecret sets the secret GitHub signs the org's webhook
+// deliveries with.
 func (c *Client) PutGitHubWebhookSecret(ctx context.Context, secret string) error {
-	return c.do(ctx, http.MethodPut, "/v1/webhooks/github/secret", map[string]string{"secret": secret}, nil)
+	return c.PutWebhookSecret(ctx, "github", secret)
 }
 
 // DeleteGitHubWebhookSecret removes it: Tex refuses every delivery after.
 func (c *Client) DeleteGitHubWebhookSecret(ctx context.Context) error {
-	return c.do(ctx, http.MethodDelete, "/v1/webhooks/github/secret", nil, nil)
+	return c.DeleteWebhookSecret(ctx, "github")
 }

@@ -31,10 +31,11 @@ type skillModel struct {
 }
 
 type triggerModel struct {
-	Schedule types.String `tfsdk:"schedule"`
-	Feed     types.String `tfsdk:"feed"`
-	Webhook  types.String `tfsdk:"webhook"`
-	Slack    types.String `tfsdk:"slack"`
+	Schedule     types.String `tfsdk:"schedule"`
+	Feed         types.String `tfsdk:"feed"`
+	Webhook      types.String `tfsdk:"webhook"`
+	Slack        types.String `tfsdk:"slack"`
+	Conversation []string     `tfsdk:"conversation"`
 }
 
 type toolsModel struct {
@@ -94,10 +95,11 @@ func (m agentModel) spec() tex.AgentSpec {
 	}
 	for _, t := range m.Trigger {
 		s.Trigger = append(s.Trigger, tex.Trigger{
-			Schedule: t.Schedule.ValueStringPointer(),
-			Feed:     t.Feed.ValueStringPointer(),
-			Webhook:  t.Webhook.ValueStringPointer(),
-			Slack:    t.Slack.ValueStringPointer(),
+			Schedule:     t.Schedule.ValueStringPointer(),
+			Feed:         t.Feed.ValueStringPointer(),
+			Webhook:      t.Webhook.ValueStringPointer(),
+			Slack:        t.Slack.ValueStringPointer(),
+			Conversation: t.Conversation,
 		})
 	}
 	if m.Tools != nil {
@@ -163,10 +165,11 @@ func canonicalModel(a tex.Agent) agentModel {
 	}
 	for _, t := range s.Trigger {
 		m.Trigger = append(m.Trigger, triggerModel{
-			Schedule: types.StringPointerValue(t.Schedule),
-			Feed:     types.StringPointerValue(t.Feed),
-			Webhook:  types.StringPointerValue(t.Webhook),
-			Slack:    types.StringPointerValue(t.Slack),
+			Schedule:     types.StringPointerValue(t.Schedule),
+			Feed:         types.StringPointerValue(t.Feed),
+			Webhook:      types.StringPointerValue(t.Webhook),
+			Slack:        types.StringPointerValue(t.Slack),
+			Conversation: nonEmpty(t.Conversation),
 		})
 	}
 	if len(s.Tools.MCP) > 0 {

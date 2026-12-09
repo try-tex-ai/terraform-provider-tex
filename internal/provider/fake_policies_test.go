@@ -15,9 +15,9 @@ type policyKey struct{ server, tool string }
 func (f *fakeGlen) policyRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/tool-policies", f.getPolicies)
 	mux.HandleFunc("PUT /api/tool-policies/{server}/{tool}", f.putPolicy)
-	mux.HandleFunc("GET /v1/webhooks/github", f.getWebhook)
-	mux.HandleFunc("PUT /v1/webhooks/github/secret", f.putWebhookSecret)
-	mux.HandleFunc("DELETE /v1/webhooks/github/secret", f.deleteWebhookSecret)
+	mux.HandleFunc("GET /v1/webhooks/{source}", f.getWebhook)
+	mux.HandleFunc("PUT /v1/webhooks/{source}/secret", f.putWebhookSecret)
+	mux.HandleFunc("DELETE /v1/webhooks/{source}/secret", f.deleteWebhookSecret)
 }
 
 // getPolicies lists them by tool, then function, as Tex does.
@@ -60,16 +60,36 @@ func (f *fakeGlen) putPolicy(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (f *fakeGlen) getWebhook(w http.ResponseWriter, _ *http.Request) {
+// webhookSources are Tex's: anything else is a 404.
+var webhookSources = []string{"github", "stripe", "hook"}
+
+func sourceOf(w http.ResponseWriter, r *http.Request) (string, bool) {
+	source := r.PathValue("source")
+	if !slices.Contains(webhookSources, source) {
+		fail(w, http.StatusNotFound, "no webhook "+source)
+		return "", false
+	}
+	return source, true
+}
+
+func (f *fakeGlen) getWebhook(w http.ResponseWriter, r *http.Request) {
+	source, ok := sourceOf(w, r)
+	if !ok {
+		return
+	}
 	secret := map[string]any{"set": false, "settable": true}
-	if f.webhookSecret != "" {
+	if f.webhookSecrets[source] != "" {
 		secret = map[string]any{"set": true, "settable": true, "set_by": "terraform-admin@example.com", "set_at": "2026-11-29T12:00:00Z"}
 	}
-	answer(w, map[string]any{"path": "/webhooks/github/00000000-0000-0000-0000-000000000001", "content_type": "application/json", "secret": secret})
+	answer(w, map[string]any{"path": "/webhooks/" + source + "/00000000-0000-0000-0000-000000000001", "content_type": "application/json", "secret": secret})
 }
 
 // putWebhookSecret keeps Tex's rule for a secret.
 func (f *fakeGlen) putWebhookSecret(w http.ResponseWriter, r *http.Request) {
+	source, ok := sourceOf(w, r)
+	if !ok {
+		return
+	}
 	var body struct {
 		Secret string `json:"secret"`
 	}
@@ -83,11 +103,19 @@ func (f *fakeGlen) putWebhookSecret(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "a webhook secret is 16 to 256 printable characters with no spaces")
 		return
 	}
-	f.webhookSecret = body.Secret
+	if source == "stripe" && !strings.HasPrefix(body.Secret, "whsec_") {
+		fail(w, http.StatusBadRequest, "a Stripe webhook's signing secret starts with whsec_; Stripe shows it on the webhook's page in its Dashboard")
+		return
+	}
+	f.webhookSecrets[source] = body.Secret
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (f *fakeGlen) deleteWebhookSecret(w http.ResponseWriter, _ *http.Request) {
-	f.webhookSecret = ""
+func (f *fakeGlen) deleteWebhookSecret(w http.ResponseWriter, r *http.Request) {
+	source, ok := sourceOf(w, r)
+	if !ok {
+		return
+	}
+	delete(f.webhookSecrets, source)
 	w.WriteHeader(http.StatusNoContent)
 }

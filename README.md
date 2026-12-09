@@ -7,8 +7,9 @@ code: each agent is a `tex_agent`, each knowledge base a
 of the org's tools a `tex_tool`, each of its
 people a `tex_member`, each of its own roles a `tex_role`, each policy
 on a tool's function a `tex_tool_policy`, the org's model keys
-`tex_model_key`, its GitHub webhook secret `tex_github_webhook_secret`,
-and its auto refill `tex_auto_refill`.
+`tex_model_key`, its webhooks' secrets `tex_github_webhook_secret`,
+`tex_stripe_webhook_secret` and `tex_signed_webhook_secret`, and its
+auto refill `tex_auto_refill`.
 `terraform plan` shows what would change, and `terraform apply` changes
 it through Tex's admin API.
 
@@ -103,7 +104,7 @@ resource "tex_agent" "alert_triage" {
 | `instructions` | Required. The text, not a path; use `file()`. |
 | `model` | Required. |
 | `harness` | Optional. Unset, Tex picks it and the attribute holds Tex's choice: `claude-code` for a Claude model, and `codex` for an OpenAI model on a Tex that runs Codex. Set it only to pin one Tex would also pick. |
-| `trigger` | Repeated block. Each sets exactly one of `schedule` (five-field cron, UTC), `feed` (a feed's name, usually `tex_feed.<name>.name`, or one the deployment polls) `webhook` (`<source>:<event>`, such as `github:pull_request`) and `slack` (a Slack channel's id, such as `C0123ABCD`: a top-level message there that mentions Tex's bot starts a session, which answers in the message's thread; Tex's Slack app must be added to the org and its bot invited to the channel). Messages need no trigger: any member can message any agent with their own token. |
+| `trigger` | Repeated block. Each sets exactly one of `schedule` (five-field cron, UTC), `feed` (a feed's name, usually `tex_feed.<name>.name`, or one the deployment polls) `webhook` (`<source>:<event>`: `github:pull_request`, `stripe:invoice.payment_failed`, or `hook:<event>` for the signed webhook) and `slack` (a Slack channel's id, such as `C0123ABCD`: a top-level message there that mentions Tex's bot starts a session, which answers in the message's thread; Tex's Slack app must be added to the org and its bot invited to the channel). Messages need no trigger: any member can message any agent with their own token. A `webhook` trigger may also set `conversation`, up to 4 JSON Pointers into the delivery's body, such as `["/repository/id", "/issue/number"]`: a delivery whose values match an open conversation's joins its session instead of starting one, and the conversation moves to a new session once that one has used its turn or token budget or was stopped. |
 | `tools` | Block. `mcp`: the tools the agent uses, a list of `{ server, as, policies }`, where `server` is a tool's name, usually `tex_tool.<name>.name`, `as` is `user`, `agent` or `service` (unset), and `policies` holds back the tool's functions for this agent, by function name: `approve` (a call waits for a person's approval in its session) or `never` (Tex refuses it). A function gets the stricter of the agent's policy and the org's, which admins set with `tex_tool_policy` or on the tool's page in the console, so an agent makes one stricter, never looser. Tex refuses a policy while a CLI tool of the same service that the agent has sends every request with its credential. See [Define a tool](#define-a-tool). |
 | `sandbox` | Block. `image`: a container image for the sandbox. `egress`: the hosts the sandbox may connect to, besides Tex: a hostname such as `api.github.com`, or `*.` and a domain such as `*.githubusercontent.com`; unset, it reaches Tex only. `web_search`: the model provider's server-side web search, which runs at the provider, past the egress list; off when unset. `web`: `allowlist` or `open`; `open` adds Tex's web_fetch tool, which fetches outside the sandbox only URLs the session has already seen; `allowlist` when unset. |
 | `budget` | Block. `tokens_per_session`, `sessions_per_day` and `max_turns`. |
@@ -573,6 +574,47 @@ resource "tex_github_webhook_secret" "org" {
 Destroying it removes the secret, and Tex then refuses every delivery; a
 refresh that finds none set shows it as one to create. `terraform import
 tex_github_webhook_secret.org github` brings in one set in the console.
+
+## Set the Stripe webhook secret
+
+The signing secret of a webhook in the org's own Stripe account. Point
+the webhook at Tex's address followed by `path`; agents with a `webhook`
+trigger on `stripe:<event type>`, such as `stripe:invoice.payment_failed`,
+start on its deliveries. The arguments, attributes, destroy and import
+(`stripe`) are the GitHub one's, and the secret starts with `whsec_`, as
+Stripe shows it on the webhook's page in its Dashboard.
+
+```hcl
+resource "tex_stripe_webhook_secret" "org" {
+  secret_wo         = var.stripe_webhook_secret # an ephemeral variable
+  secret_wo_version = 1
+}
+```
+
+## Set the signed webhook secret
+
+Any service that can sign its requests sends events to the org's signed
+webhook: a POST of a JSON body to Tex's address followed by `path` and
+`/<event>`, such as `/alert`, with the header `X-Tex-Signature-256` set
+to `sha256=` and the HMAC-SHA256 of the body under this secret, in hex,
+as GitHub signs. Agents with a `webhook` trigger on `hook:<event>` start
+on those deliveries. The arguments, attributes, destroy and import
+(`hook`) are the GitHub one's.
+
+```hcl
+resource "tex_signed_webhook_secret" "org" {
+  secret_wo         = var.alerts_webhook_secret # an ephemeral variable
+  secret_wo_version = 1
+}
+
+resource "tex_agent" "on_call" {
+  # ...
+  trigger {
+    webhook      = "hook:alert"
+    conversation = ["/host", "/rule"] # one session per host and rule
+  }
+}
+```
 
 ## Set auto refill
 

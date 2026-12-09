@@ -81,7 +81,7 @@ func setting(v types.String, env, oldEnv string, at path.Path, diags *diag.Diagn
 }
 
 func (p *glenProvider) Resources(context.Context) []func() resource.Resource {
-	return []func() resource.Resource{newAgentResource, newKnowledgeBaseResource, newFeedResource, newToolResource, newMemberResource, newRoleResource, newModelKeyResource, newAutoRefillResource, newToolPolicyResource, newGitHubWebhookSecretResource}
+	return []func() resource.Resource{newAgentResource, newKnowledgeBaseResource, newFeedResource, newToolResource, newMemberResource, newRoleResource, newModelKeyResource, newAutoRefillResource, newToolPolicyResource, newGitHubWebhookSecretResource, newStripeWebhookSecretResource, newSignedWebhookSecretResource}
 }
 
 func (p *glenProvider) DataSources(context.Context) []func() datasource.DataSource {

@@ -27,6 +27,7 @@
     "tools.mcp[].as",
     "tools.mcp[].policies.*",
     "tools.mcp[].server",
+    "trigger[].conversation[]",
     "trigger[].feed",
     "trigger[].schedule",
     "trigger[].slack",

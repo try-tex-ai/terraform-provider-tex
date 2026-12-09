@@ -32,7 +32,8 @@ resource "tex_agent" "triage" {
     feed = "cisa-kev"
   }
   trigger {
-    webhook = "github:pull_request"
+    webhook      = "github:pull_request"
+    conversation = ["/repository/id", "/pull_request/number"]
   }
   trigger {
     slack = "C0123ABCD"
@@ -62,7 +63,7 @@ func triageSpec(model, instructions string) tex.AgentSpec {
 		Trigger: []tex.Trigger{
 			{Schedule: ptr("0 */6 * * *")},
 			{Feed: ptr("cisa-kev")},
-			{Webhook: ptr("github:pull_request")},
+			{Webhook: ptr("github:pull_request"), Conversation: []string{"/repository/id", "/pull_request/number"}},
 			{Slack: ptr("C0123ABCD")},
 		},
 		Sandbox: tex.Sandbox{Image: ptr("glen-sandbox:1")},
@@ -234,6 +235,61 @@ resource "tex_agent" "bad" {
 				PlanOnly:    true,
 				ExpectError: regexp.MustCompile(`schedule "every six hours" must have five cron\s+fields`),
 			}},
+		})
+	})
+}
+
+func TestAgentConversationIsOnlyAWebhooksAndReadsPointers(t *testing.T) {
+	t.Parallel()
+	eachBackend(t, func(t *testing.T, b backend) {
+		b.test(t, resource.TestCase{
+			Steps: []resource.TestStep{
+				{
+					Config: b.config(`
+resource "tex_agent" "feed" {
+  name         = "feed-conversation"
+  instructions = "x"
+  model        = "claude-opus-5-5"
+  trigger {
+    feed         = "cisa-kev"
+    conversation = ["/id"]
+  }
+}
+`),
+					PlanOnly:    true,
+					ExpectError: regexp.MustCompile(`Only a webhook trigger has a conversation`),
+				},
+				{
+					Config: b.config(`
+resource "tex_agent" "alerts" {
+  name         = "bad-conversation"
+  instructions = "x"
+  model        = "claude-opus-5-5"
+  trigger {
+    webhook      = "hook:alert"
+    conversation = ["/alert name"]
+  }
+}
+`),
+					PlanOnly:    true,
+					ExpectError: regexp.MustCompile(`conversation\s+"/alert\s+name"\s+must\s+be\s+a\s+JSON\s+Pointer`),
+				},
+				{
+					Config: b.config(`
+resource "tex_agent" "alerts" {
+  name         = "empty-conversation"
+  instructions = "x"
+  model        = "claude-opus-5-5"
+  trigger {
+    webhook      = "hook:alert"
+    conversation = []
+  }
+}
+`),
+					PlanOnly:    true,
+					ExpectError: regexp.MustCompile(`names\s+0`),
+				},
+			},
 		})
 	})
 }

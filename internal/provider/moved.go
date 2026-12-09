@@ -28,7 +28,7 @@ var (
 	_ resource.ResourceWithMoveState = &modelKeyResource{}
 	_ resource.ResourceWithMoveState = &autoRefillResource{}
 	_ resource.ResourceWithMoveState = &toolPolicyResource{}
-	_ resource.ResourceWithMoveState = &githubWebhookSecretResource{}
+	_ resource.ResourceWithMoveState = &webhookSecretResource{}
 )
 
 // fromGlen moves the state of glen<suffix> into this provider's
@@ -96,6 +96,11 @@ func (r *toolPolicyResource) MoveState(context.Context) []resource.StateMover {
 	return fromGlen("_tool_policy")
 }
 
-func (r *githubWebhookSecretResource) MoveState(context.Context) []resource.StateMover {
+// MoveState moves glen_github_webhook_secret; the glen provider had no
+// other webhook's secret.
+func (r *webhookSecretResource) MoveState(context.Context) []resource.StateMover {
+	if r.source.name != githubWebhook.name {
+		return nil
+	}
 	return fromGlen("_github_webhook_secret")
 }
