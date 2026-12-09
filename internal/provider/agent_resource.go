@@ -104,7 +104,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				},
 			},
 			"trigger": schema.ListNestedBlock{
-				Description: "What starts a session. Each block sets exactly one of schedule, feed, webhook and slack; a webhook trigger may also set conversation.",
+				Description: "What starts a session. Each block sets exactly one of schedule, feed, webhook, slack and mail; a webhook trigger may also set conversation.",
 				NestedObject: schema.NestedBlockObject{
 					Attributes: map[string]schema.Attribute{
 						"schedule": schema.StringAttribute{Description: "A five-field cron expression, UTC.", Optional: true},
@@ -117,6 +117,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 							Validators:  []validator.List{pointerCount{}},
 						},
 						"slack": schema.StringAttribute{Description: "A Slack channel's id, such as C0123ABCD: a top-level message there that mentions Tex's bot starts a session, which answers in the message's thread. Tex's Slack app must be added to the org and its bot invited to the channel.", Optional: true},
+						"mail":  schema.StringAttribute{Description: "Who may start the agent by mail to its own address, <agent>.<org>@ the deployment's agents' domain: * for anyone, @example.com for a domain, or one address, in lower case. A domain or an address counts only when the mail passes DMARC. A mail starts a session, and each reply in its thread joins it.", Optional: true},
 					},
 				},
 			},
@@ -249,7 +250,7 @@ func (r *agentResource) ValidateConfig(ctx context.Context, req resource.Validat
 		}
 		if known && set != 1 {
 			resp.Diagnostics.AddAttributeError(path.Root("trigger").AtListIndex(i), "Invalid trigger",
-				fmt.Sprintf("A trigger sets exactly one of schedule, feed, webhook and slack; this one sets %d.", set))
+				fmt.Sprintf("A trigger sets exactly one of schedule, feed, webhook, slack and mail; this one sets %d.", set))
 		}
 		attrs := obj.Attributes()
 		if c, w := attrs["conversation"], attrs["webhook"]; c != nil && w != nil && !c.IsNull() && !c.IsUnknown() && w.IsNull() && !w.IsUnknown() {

@@ -29,6 +29,7 @@
     "tools.mcp[].server",
     "trigger[].conversation[]",
     "trigger[].feed",
+    "trigger[].mail",
     "trigger[].schedule",
     "trigger[].slack",
     "trigger[].webhook"

@@ -35,6 +35,7 @@ type triggerModel struct {
 	Feed         types.String `tfsdk:"feed"`
 	Webhook      types.String `tfsdk:"webhook"`
 	Slack        types.String `tfsdk:"slack"`
+	Mail         types.String `tfsdk:"mail"`
 	Conversation []string     `tfsdk:"conversation"`
 }
 
@@ -99,6 +100,7 @@ func (m agentModel) spec() tex.AgentSpec {
 			Feed:         t.Feed.ValueStringPointer(),
 			Webhook:      t.Webhook.ValueStringPointer(),
 			Slack:        t.Slack.ValueStringPointer(),
+			Mail:         t.Mail.ValueStringPointer(),
 			Conversation: t.Conversation,
 		})
 	}
@@ -169,6 +171,7 @@ func canonicalModel(a tex.Agent) agentModel {
 			Feed:         types.StringPointerValue(t.Feed),
 			Webhook:      types.StringPointerValue(t.Webhook),
 			Slack:        types.StringPointerValue(t.Slack),
+			Mail:         types.StringPointerValue(t.Mail),
 			Conversation: nonEmpty(t.Conversation),
 		})
 	}

@@ -343,13 +343,13 @@ func glenAgentRules(s tex.AgentSpec) string {
 	}
 	for _, t := range s.Trigger {
 		n := 0
-		for _, set := range []bool{t.Schedule != nil, t.Feed != nil, t.Webhook != nil, t.Slack != nil} {
+		for _, set := range []bool{t.Schedule != nil, t.Feed != nil, t.Webhook != nil, t.Slack != nil, t.Mail != nil} {
 			if set {
 				n++
 			}
 		}
 		if n != 1 {
-			return "a trigger has exactly one of schedule, feed, webhook, slack"
+			return "a trigger has exactly one of schedule, feed, webhook, slack, mail"
 		}
 		if t.Schedule != nil && len(strings.Fields(*t.Schedule)) != 5 {
 			return fmt.Sprintf("schedule %q must have five cron fields", *t.Schedule)

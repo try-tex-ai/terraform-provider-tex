@@ -115,6 +115,7 @@ type Trigger struct {
 	Feed     *string `json:"feed,omitempty"`
 	Webhook  *string `json:"webhook,omitempty"`
 	Slack    *string `json:"slack,omitempty"`
+	Mail     *string `json:"mail,omitempty"`
 	// Conversation is a webhook trigger's conversation key: JSON Pointers
 	// into the delivery's body. Deliveries whose values match join one
 	// session.
