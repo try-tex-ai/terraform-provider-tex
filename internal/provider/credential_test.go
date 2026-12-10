@@ -355,3 +355,36 @@ func TestACLIToolsGitHubAppKeyMovesWithItsHosts(t *testing.T) {
 		})
 	})
 }
+
+// An org that sets a tool's key on the tool's page leaves credential_wo
+// out, so no file holds it (autopilot's tex-admin): Terraform keeps it.
+func TestAToolCredentialSetOnItsPageIsKeptWithoutCredentialWO(t *testing.T) {
+	t.Parallel()
+	const tool = `
+resource "tex_tool" "admin" {
+  name = "admin"
+  url  = "https://mcp.example.com/mcp"
+  credential {
+    kind = "api-key"
+  }
+}
+`
+	eachBackend(t, func(t *testing.T, b backend) {
+		b.test(t, resource.TestCase{
+			CheckDestroy: b.toolsGone("admin"),
+			Steps: []resource.TestStep{
+				{Config: b.config(tool)},
+				{
+					PreConfig: func() {
+						if err := b.api.SetToolCredential(context.Background(), "admin", "set-on-its-page-0042"); err != nil {
+							t.Fatal(err)
+						}
+					},
+					Config:           b.config(tool),
+					ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()}},
+					Check:            b.credentialIs("admin", "0042"),
+				},
+			},
+		})
+	})
+}
