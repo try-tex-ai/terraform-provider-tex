@@ -16,6 +16,7 @@ type agentModel struct {
 	Tools                 *toolsModel    `tfsdk:"tools"`
 	Sandbox               *sandboxModel  `tfsdk:"sandbox"`
 	Budget                *budgetModel   `tfsdk:"budget"`
+	Queue                 *queueModel    `tfsdk:"queue"`
 	KnowledgeBase         types.String   `tfsdk:"knowledge_base"`
 	AllowedMessageSenders []string       `tfsdk:"allowed_message_senders"`
 	Notify                *notifyModel   `tfsdk:"notify"`
@@ -57,9 +58,16 @@ type sandboxModel struct {
 }
 
 type budgetModel struct {
-	TokensPerSession types.Int64 `tfsdk:"tokens_per_session"`
-	SessionsPerDay   types.Int64 `tfsdk:"sessions_per_day"`
-	MaxTurns         types.Int64 `tfsdk:"max_turns"`
+	TokensPerSession types.Int64   `tfsdk:"tokens_per_session"`
+	SessionsPerDay   types.Int64   `tfsdk:"sessions_per_day"`
+	MaxTurns         types.Int64   `tfsdk:"max_turns"`
+	DollarsPerDay    types.Float64 `tfsdk:"dollars_per_day"`
+}
+
+type queueModel struct {
+	AtOnce     types.Int64  `tfsdk:"at_once"`
+	Attempts   types.Int64  `tfsdk:"attempts"`
+	EventsWait types.String `tfsdk:"events_wait"`
 }
 
 type notifyModel struct {
@@ -117,7 +125,11 @@ func (m agentModel) spec() tex.AgentSpec {
 			TokensPerSession: m.Budget.TokensPerSession.ValueInt64Pointer(),
 			SessionsPerDay:   m.Budget.SessionsPerDay.ValueInt64Pointer(),
 			MaxTurns:         m.Budget.MaxTurns.ValueInt64Pointer(),
+			DollarsPerDay:    m.Budget.DollarsPerDay.ValueFloat64Pointer(),
 		}
+	}
+	if q := m.Queue; q != nil && !(q.AtOnce.IsNull() && q.Attempts.IsNull() && q.EventsWait.IsNull()) {
+		s.Queue = &tex.Queue{AtOnce: q.AtOnce.ValueInt64Pointer(), Attempts: q.Attempts.ValueInt64Pointer(), EventsWait: q.EventsWait.ValueStringPointer()}
 	}
 	if m.Notify != nil {
 		n := tex.Notify{}
@@ -194,12 +206,16 @@ func canonicalModel(a tex.Agent) agentModel {
 			m.Sandbox.WebSearch = types.BoolValue(true)
 		}
 	}
-	if b := s.Budget; b.TokensPerSession != nil || b.SessionsPerDay != nil || b.MaxTurns != nil {
+	if b := s.Budget; b.TokensPerSession != nil || b.SessionsPerDay != nil || b.MaxTurns != nil || b.DollarsPerDay != nil {
 		m.Budget = &budgetModel{
 			TokensPerSession: types.Int64PointerValue(b.TokensPerSession),
 			SessionsPerDay:   types.Int64PointerValue(b.SessionsPerDay),
 			MaxTurns:         types.Int64PointerValue(b.MaxTurns),
+			DollarsPerDay:    types.Float64PointerValue(b.DollarsPerDay),
 		}
+	}
+	if q := s.Queue; q != nil {
+		m.Queue = &queueModel{AtOnce: types.Int64PointerValue(q.AtOnce), Attempts: types.Int64PointerValue(q.Attempts), EventsWait: types.StringPointerValue(q.EventsWait)}
 	}
 	if n := s.Notify; n != nil && (n.Email != nil || n.Slack != nil) {
 		m.Notify = &notifyModel{}

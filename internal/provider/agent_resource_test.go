@@ -50,6 +50,13 @@ resource "tex_agent" "triage" {
     tokens_per_session = 100000
     sessions_per_day   = 200
     max_turns          = 30
+    dollars_per_day    = 2.5
+  }
+
+  queue {
+    at_once     = 3
+    attempts    = 2
+    events_wait = "12h"
   }
 }
 `, instructions, model)
@@ -71,7 +78,8 @@ func triageSpec(model, instructions string) tex.AgentSpec {
 			{Mail: ptr("@acme.example")},
 		},
 		Sandbox: tex.Sandbox{Image: ptr("glen-sandbox:1")},
-		Budget:  tex.Budget{TokensPerSession: ptr(int64(100000)), SessionsPerDay: ptr(int64(200)), MaxTurns: ptr(int64(30))},
+		Budget:  tex.Budget{TokensPerSession: ptr(int64(100000)), SessionsPerDay: ptr(int64(200)), MaxTurns: ptr(int64(30)), DollarsPerDay: ptr(2.5)},
+		Queue:   &tex.Queue{AtOnce: ptr(int64(3)), Attempts: ptr(int64(2)), EventsWait: ptr("12h")},
 	}
 }
 

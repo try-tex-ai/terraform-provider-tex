@@ -10,13 +10,15 @@ type AgentSpec struct {
 	Agent        string `json:"agent"`
 	Instructions string `json:"instructions"`
 	// Harness is left out when empty, and Tex picks it.
-	Harness       string    `json:"harness,omitempty"`
-	Model         string    `json:"model"`
-	Trigger       []Trigger `json:"trigger"`
-	Tools         Tools     `json:"tools"`
-	Sandbox       Sandbox   `json:"sandbox"`
-	Budget        Budget    `json:"budget"`
-	KnowledgeBase *string   `json:"knowledge_base"`
+	Harness string    `json:"harness,omitempty"`
+	Model   string    `json:"model"`
+	Trigger []Trigger `json:"trigger"`
+	Tools   Tools     `json:"tools"`
+	Sandbox Sandbox   `json:"sandbox"`
+	Budget  Budget    `json:"budget"`
+	// Queue is left out when it says nothing, as Tex writes it.
+	Queue         *Queue  `json:"queue,omitempty"`
+	KnowledgeBase *string `json:"knowledge_base"`
 	// AllowedMessageSenders are the roles whose members may message the
 	// agent, allowing its held calls among those messages, besides its
 	// admins. Left out when none, as Tex writes it.
@@ -139,6 +141,17 @@ type Budget struct {
 	TokensPerSession *int64 `json:"tokens_per_session"`
 	SessionsPerDay   *int64 `json:"sessions_per_day"`
 	MaxTurns         *int64 `json:"max_turns"`
+	// DollarsPerDay is left out when unset, as Tex writes it.
+	DollarsPerDay *float64 `json:"dollars_per_day,omitempty"`
+}
+
+// Queue is how the agent's tasks run: how many at once, how many times one
+// is tried when its run breaks after the model answered, and how long a
+// webhook's event waits, such as 24h.
+type Queue struct {
+	AtOnce     *int64  `json:"at_once,omitempty"`
+	Attempts   *int64  `json:"attempts,omitempty"`
+	EventsWait *string `json:"events_wait,omitempty"`
 }
 
 type Agent struct {

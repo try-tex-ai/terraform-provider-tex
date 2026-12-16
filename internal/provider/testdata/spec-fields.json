@@ -2,6 +2,7 @@
   "agent": [
     "agent",
     "allowed_message_senders[]",
+    "budget.dollars_per_day",
     "budget.max_turns",
     "budget.sessions_per_day",
     "budget.tokens_per_session",
@@ -15,6 +16,9 @@
     "notify.slack.on[]",
     "notify.slack.post_to.*.about",
     "notify.slack.post_to.*.channel",
+    "queue.at_once",
+    "queue.attempts",
+    "queue.events_wait",
     "sandbox.egress[]",
     "sandbox.image",
     "sandbox.web",

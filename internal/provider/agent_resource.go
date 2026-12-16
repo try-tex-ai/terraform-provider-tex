@@ -168,6 +168,21 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 					"tokens_per_session": count("Token limit per session."),
 					"sessions_per_day":   count("Session limit per day."),
 					"max_turns":          count("Turn limit per session."),
+					"dollars_per_day": schema.Float64Attribute{
+						Description: "What the agent's sessions of the last 24 hours may cost together, in dollars to the cent, before its next tasks wait in its queue.",
+						Optional:    true,
+					},
+				},
+			},
+			"queue": schema.SingleNestedBlock{
+				Description: "How the agent's queue runs. Every start of an agent is a task in its queue: it starts at once when there is room, and waits its turn when there is not.",
+				Attributes: map[string]schema.Attribute{
+					"at_once":  count("How many of the agent's tasks run at once, at most 100. Unset: as many as the org's plan runs."),
+					"attempts": count("How many times a task is tried when its run breaks after the model has answered, at most 5. Another try may repeat what the first did. Unset: once."),
+					"events_wait": schema.StringAttribute{
+						Description: "How long a webhook's event waits in the queue before Tex drops it, from 1m to 30d, such as 24h. Unset: 24h.",
+						Optional:    true,
+					},
 				},
 			},
 			"notify": schema.SingleNestedBlock{
