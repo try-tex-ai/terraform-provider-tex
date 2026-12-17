@@ -205,7 +205,7 @@ resource "tex_tool_policy" "x" {
 	})
 }
 
-func TestAnAgentsHandoffPolicyNeedsNoToolOfItsOwn(t *testing.T) {
+func TestAnAgentsAddTasksPolicyNeedsNoToolOfItsOwn(t *testing.T) {
 	t.Parallel()
 	eachBackend(t, func(t *testing.T, b backend) {
 		b.test(t, resource.TestCase{
@@ -214,18 +214,18 @@ func TestAnAgentsHandoffPolicyNeedsNoToolOfItsOwn(t *testing.T) {
 				Config: b.config(`
 resource "tex_agent" "patcher" {
   name         = "patcher"
-  instructions = "Hand each PR to the reviewer."
+  instructions = "Give each PR to the reviewer."
   model        = "claude-opus-5-5"
 }
 
-resource "tex_tool_policy" "patcher_handoff" {
+resource "tex_tool_policy" "patcher_add_tasks" {
   tool     = "tex"
-  function = "handoff"
+  function = "add_tasks"
   agent    = tex_agent.patcher.name
   policy   = "auto"
 }
 `),
-				Check: resource.TestCheckResourceAttr("tex_tool_policy.patcher_handoff", "policy", "auto"),
+				Check: resource.TestCheckResourceAttr("tex_tool_policy.patcher_add_tasks", "policy", "auto"),
 			}},
 		})
 	})

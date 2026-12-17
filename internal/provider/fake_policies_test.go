@@ -35,8 +35,8 @@ func (f *fakeGlen) getPolicies(w http.ResponseWriter, _ *http.Request) {
 
 func (f *fakeGlen) putPolicy(w http.ResponseWriter, r *http.Request) {
 	server, tool := r.PathValue("server"), r.PathValue("tool")
-	handoff := server == "tex" && tool == "handoff"
-	if f.liveTool(server) == nil && !handoff {
+	own := server == "tex" && (tool == "add_tasks" || tool == "handoff")
+	if f.liveTool(server) == nil && !own {
 		fail(w, http.StatusNotFound, "no tool named "+server)
 		return
 	}
@@ -50,7 +50,7 @@ func (f *fakeGlen) putPolicy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := policyKey{server, tool, deref(body.Agent)}
-	if body.Agent != nil && body.Policy != nil && !handoff && !f.agentUses(*body.Agent, server) {
+	if body.Agent != nil && body.Policy != nil && !own && !f.agentUses(*body.Agent, server) {
 		fail(w, http.StatusBadRequest, "agent "+*body.Agent+" does not use the tool "+server)
 		return
 	}

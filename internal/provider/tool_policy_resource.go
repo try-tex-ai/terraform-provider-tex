@@ -57,7 +57,7 @@ func (r *toolPolicyResource) Schema(_ context.Context, _ resource.SchemaRequest,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"agent": schema.StringAttribute{
-				Description:   "The one agent the policy is for, usually tex_agent.<name>.name, which must use the tool, except Tex's own tex/handoff; such as auto for the agent whose calls a person always allowed. Unset, every agent. An agent's own tools.mcp policies still hold back over it. Changing it replaces the policy.",
+				Description:   "The one agent the policy is for, usually tex_agent.<name>.name, which must use the tool, except Tex's own tex/add_tasks; such as auto for the agent whose calls a person always allowed. Unset, every agent. An agent's own tools.mcp policies still hold back over it. Changing it replaces the policy.",
 				Optional:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},

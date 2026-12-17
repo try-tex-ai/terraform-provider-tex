@@ -378,7 +378,7 @@ func TestAgentImportOfAnAgentMadeElsewhere(t *testing.T) {
 	})
 }
 
-func TestAnAgentTakesHandoffsFromTheAgentsItNames(t *testing.T) {
+func TestAnAgentTakesTasksFromTheAgentsItNames(t *testing.T) {
 	t.Parallel()
 	eachBackend(t, func(t *testing.T, b backend) {
 		b.test(t, resource.TestCase{
@@ -387,14 +387,14 @@ func TestAnAgentTakesHandoffsFromTheAgentsItNames(t *testing.T) {
 				Config: b.config(`
 resource "tex_agent" "reviewer" {
   name                    = "reviewer"
-  instructions            = "Review the PR the patcher hands you."
+  instructions            = "Review the PR the patcher gives you."
   model                   = "claude-opus-5-5"
   allowed_message_senders = ["member", "agent:cve-patcher"]
 }
 `),
 				Check: b.glenHas(tex.AgentSpec{
 					Agent:                 "reviewer",
-					Instructions:          "Review the PR the patcher hands you.",
+					Instructions:          "Review the PR the patcher gives you.",
 					Harness:               "claude-code",
 					Model:                 "claude-opus-5-5",
 					AllowedMessageSenders: []string{"member", "agent:cve-patcher"},

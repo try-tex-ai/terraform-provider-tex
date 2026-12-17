@@ -497,7 +497,23 @@ resource "tex_agent" "alert_triage" {
 | `members` | Optional set of emails, exactly who holds the role. Each must already be a member of the org: an invitation holds no role until it is accepted. Unset, Terraform leaves who holds the role to the console. |
 
 On `tex_agent`, `allowed_message_senders` is an optional list of role
-names; `member` names everyone in the org. Tex refuses an agent naming a role the org
+names; `member` names everyone in the org. An entry `agent:<name>` names
+another agent, which may give this one work: it adds tasks to this
+agent's queue with Tex's `add_tasks` tool. Once the list names anyone,
+only those named and the admins may message the agent, so name `member`
+too when an agent is listed and people should still reach it. To get a
+report when the work ends, the agent that gave it must name this one in
+its own list.
+
+```hcl
+resource "tex_agent" "fixer" {
+  name                    = "fixer"
+  allowed_message_senders = ["member", "agent:finder"]
+  # instructions, model, tools, as above
+}
+```
+
+Tex refuses an agent naming a role the org
 does not have, and refuses to delete a role while an agent names it, so
 `terraform destroy` deletes the agents first. Tex keeps every change to
 a role, who made it and when. A role is imported by name:
@@ -543,7 +559,7 @@ resource "tex_tool_policy" "close_ticket" {
 |---|---|
 | `tool` | Required: the tool's name. Changing it replaces the policy. |
 | `function` | Required: the function's name, as the tool lists it. Changing it replaces the policy. |
-| `agent` | The one agent the policy is for, usually `tex_agent.<name>.name`, which must use the tool (except Tex's own `tex`/`handoff`): such as `auto` for an agent whose calls a person always allowed. Unset, every agent. An agent's own `tools.mcp` policies still hold back over it. Changing it replaces the policy. |
+| `agent` | The one agent the policy is for, usually `tex_agent.<name>.name`, which must use the tool (except Tex's own `tex`/`add_tasks`): such as `auto` for an agent whose calls a person always allowed. Unset, every agent. An agent's own `tools.mcp` policies still hold back over it. Changing it replaces the policy. |
 | `policy` | Required: `auto`, `approve` or `never`. Tex refuses `approve` or `never` while a CLI tool of the same service sends every request with its credential. |
 | `set_by` | Computed: who set the policy Tex holds, after the last apply or refresh. |
 
