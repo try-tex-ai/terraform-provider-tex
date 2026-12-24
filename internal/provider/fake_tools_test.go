@@ -229,7 +229,7 @@ func (f *fakeGlen) deleteCredential(w http.ResponseWriter, r *http.Request) {
 
 func (f *fakeGlen) getModelKeys(w http.ResponseWriter, _ *http.Request) {
 	keys := map[string]tex.ModelKey{}
-	for _, p := range []string{"anthropic", "openai"} {
+	for _, p := range []string{"anthropic", "openai", "openrouter"} {
 		k := tex.ModelKey{}
 		if v, ok := f.modelKeys[p]; ok {
 			in, by, last4 := "vault", "terraform-admin@example.com", v[len(v)-4:]
@@ -250,8 +250,8 @@ func (f *fakeGlen) putModelKey(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if p != "anthropic" && p != "openai" {
-		fail(w, http.StatusNotFound, fmt.Sprintf("no model provider %q; it is anthropic or openai", p))
+	if p != "anthropic" && p != "openai" && p != "openrouter" {
+		fail(w, http.StatusNotFound, fmt.Sprintf("no model provider %q; it is anthropic, openai or openrouter", p))
 		return
 	}
 	if len(strings.TrimSpace(body.Key)) < 8 {

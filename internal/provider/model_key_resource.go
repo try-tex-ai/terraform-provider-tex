@@ -45,7 +45,7 @@ func (r *modelKeyResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 		Description: "The org's key of a model provider, which its agents' model calls use, as the console's Settings sets it. Tex checks the key with the provider, keeps it in the org's vault and never answers it; destroying the resource removes it.",
 		Attributes: map[string]schema.Attribute{
 			"model_provider": schema.StringAttribute{
-				Description:   "anthropic or openai. Changing it replaces the key.",
+				Description:   "anthropic, openai or openrouter. Changing it replaces the key.",
 				Required:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
@@ -81,8 +81,8 @@ func (r *modelKeyResource) ValidateConfig(ctx context.Context, req resource.Vali
 	if p.IsNull() || p.IsUnknown() {
 		return
 	}
-	if v := p.ValueString(); v != "anthropic" && v != "openai" {
-		resp.Diagnostics.AddAttributeError(path.Root("model_provider"), "Invalid provider", fmt.Sprintf("provider %q is not one Tex has a key for; it is anthropic or openai.", v))
+	if v := p.ValueString(); v != "anthropic" && v != "openai" && v != "openrouter" {
+		resp.Diagnostics.AddAttributeError(path.Root("model_provider"), "Invalid provider", fmt.Sprintf("provider %q is not one Tex has a key for; it is anthropic, openai or openrouter.", v))
 	}
 }
 

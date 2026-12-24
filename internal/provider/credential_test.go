@@ -243,6 +243,29 @@ func TestModelKeyIsWrittenToGlenRotatedByVersionAndRemovedOnDestroy(t *testing.T
 	})
 }
 
+func TestAnOpenRouterKeyIsSetAndRemoved(t *testing.T) {
+	t.Parallel()
+	eachBackend(t, func(t *testing.T, b backend) {
+		b.test(t, resource.TestCase{
+			CheckDestroy: func(*terraform.State) error {
+				keys, err := b.api.ModelKeys(context.Background())
+				if err != nil {
+					return err
+				}
+				if keys["openrouter"].Set {
+					return fmt.Errorf("the openrouter key is still set")
+				}
+				return nil
+			},
+			Steps: []resource.TestStep{{
+				Config: b.config("resource \"tex_model_key\" \"openrouter\" {\n  model_provider = \"openrouter\"\n  key_wo = \"sk-or-tf-only-0003\"\n}\n"),
+				Check: resource.ComposeTestCheckFunc(nothingHolds("sk-or-tf-only-0003"),
+					resource.TestCheckResourceAttr("tex_model_key.openrouter", "last4", "0003")),
+			}},
+		})
+	})
+}
+
 func TestModelKeyNamesAProviderGlenHas(t *testing.T) {
 	t.Parallel()
 	b := newBackend(startFake(t, "k"), "k", false)

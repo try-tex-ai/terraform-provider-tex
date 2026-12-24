@@ -167,7 +167,8 @@ func (c *Client) ModelKeys(ctx context.Context) (map[string]ModelKey, error) {
 	return keys, err
 }
 
-// PutModelKey makes key the org's key of provider, anthropic or openai.
+// PutModelKey makes key the org's key of provider, anthropic, openai or
+// openrouter.
 // Tex checks it with the provider first.
 func (c *Client) PutModelKey(ctx context.Context, provider, key string) error {
 	return c.do(ctx, http.MethodPut, "/v1/model-keys/"+url.PathEscape(provider), map[string]string{"key": key}, nil)

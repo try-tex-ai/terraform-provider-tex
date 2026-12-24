@@ -199,6 +199,7 @@ func startGlen(t *testing.T, bin, server, adminKey string) string {
 			"GLEN_SECRETS_PREFIX=tf-test",
 			"GLEN_MODEL_UPSTREAM="+upstream,
 			"GLEN_MODEL_OPENAI_UPSTREAM="+upstream,
+			"GLEN_MODEL_OPENROUTER_UPSTREAM="+upstream,
 			"GLEN_STORE=file://"+dir+"/store",
 			"GLEN_SANDBOX_BACKEND=process",
 			"GLEN_SANDBOX_WORKSPACE_ROOT="+dir+"/sessions",

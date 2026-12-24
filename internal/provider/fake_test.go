@@ -494,7 +494,7 @@ func (f *fakeGlen) notifyMembers(spec tex.AgentSpec) (tex.AgentSpec, string) {
 
 // harnessFor is the harness Tex gives a spec that leaves harness out.
 // The fake answers as a Tex where the harness follows the model, as
-// Tex decides: Codex for OpenAI's models,
+// Tex decides: Codex for OpenAI's and OpenRouter's models,
 // Claude Code for the rest. A Tex with one harness gives claude-code to
 // every model, and the provider takes either answer.
 func harnessFor(model string) string {
@@ -503,7 +503,7 @@ func harnessFor(model string) string {
 	for _, p := range []string{"gpt-", "codex-", "chatgpt-"} {
 		openAI = openAI || strings.HasPrefix(m, p)
 	}
-	if openAI {
+	if openAI || strings.HasPrefix(m, "openrouter/") {
 		return "codex"
 	}
 	return "claude-code"
