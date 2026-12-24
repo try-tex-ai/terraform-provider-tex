@@ -480,7 +480,7 @@ admins allow its held calls, and the admins are the ones told.
 resource "tex_role" "security" {
   name        = "security"
   description = "Allows containment."
-  members     = ["ana@example.com"] # already a member of the org
+  members     = [tex_member.ana.email]
 }
 
 resource "tex_agent" "alert_triage" {
@@ -494,7 +494,7 @@ resource "tex_agent" "alert_triage" {
 |---|---|
 | `name` | Required. Kebab-case, at most 40 characters, neither `admin` nor `member`, which are built in. Changing it replaces the role. |
 | `description` | Optional, up to 300 characters. What the role is for. |
-| `members` | Optional set of emails, exactly who holds the role. Each must already be a member of the org: an invitation holds no role until it is accepted. Unset, Terraform leaves who holds the role to the console. |
+| `members` | Optional set of emails, exactly who holds the role. Each must already be a member of the org: an invitation, as a new `tex_member` is, holds no role until it is accepted, so apply again once the person joins. Unset, Terraform leaves who holds the role to the console. |
 
 On `tex_agent`, `allowed_message_senders` is an optional list of role
 names; `member` names everyone in the org. An entry `agent:<name>` names

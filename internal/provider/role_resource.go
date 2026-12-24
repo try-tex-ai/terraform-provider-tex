@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -74,7 +75,7 @@ func (r *roleResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 				Default:     stringdefault.StaticString(""),
 			},
 			"members": schema.SetAttribute{
-				Description: "The emails of the members who hold the role, exactly. Each must already be a member of the org: an invitation holds no role until it is accepted. Unset, Terraform leaves who holds the role to the console.",
+				Description: "The emails of the members who hold the role, exactly. Each must already be a member of the org: an invitation, as a new tex_member is, holds no role until it is accepted, so apply again once the person joins. Unset, Terraform leaves who holds the role to the console.",
 				ElementType: types.StringType,
 				Optional:    true,
 			},
@@ -87,12 +88,14 @@ func (r *roleResource) Configure(_ context.Context, req resource.ConfigureReques
 }
 
 func (r *roleResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
-	var m roleModel
-	resp.Diagnostics.Append(req.Config.Get(ctx, &m)...)
+	// Only the name is read: a member's email may be another resource's,
+	// which is unknown while Terraform validates.
+	var n types.String
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("name"), &n)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if n := m.Name; !n.IsUnknown() && !n.IsNull() {
+	if !n.IsUnknown() && !n.IsNull() {
 		name := n.ValueString()
 		switch {
 		case name == "admin" || name == "member":
@@ -138,10 +141,25 @@ func (r *roleResource) put(ctx context.Context, m roleModel, state *tfsdk.State,
 	}
 	got, err := r.client.PutRole(ctx, m.Name.ValueString(), spec)
 	if err != nil {
-		diags.AddError("Writing role "+m.Name.ValueString(), glenMessage(err))
+		detail := glenMessage(err)
+		if waiting := r.invited(ctx, m.Members); len(waiting) > 0 {
+			detail += fmt.Sprintf(". These people have not accepted their invitation yet, and an invitation holds no role: %s. Once they join, apply again.", strings.Join(waiting, ", "))
+		}
+		diags.AddError("Writing role "+m.Name.ValueString(), detail)
 		return
 	}
 	diags.Append(state.Set(ctx, roleModelOf(got, m.Members != nil))...)
+}
+
+// invited is which of emails Tex holds only an invitation for.
+func (r *roleResource) invited(ctx context.Context, emails []string) []string {
+	var waiting []string
+	for _, e := range emails {
+		if m, err := r.client.GetMember(ctx, e); err == nil && m.State == "invited" {
+			waiting = append(waiting, e)
+		}
+	}
+	return waiting
 }
 
 func (r *roleResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
