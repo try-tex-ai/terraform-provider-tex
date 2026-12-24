@@ -94,7 +94,7 @@ func (r *knowledgeBaseResource) Schema(_ context.Context, _ resource.SchemaReque
 				Optional:    true,
 			},
 			"seed": schema.MapAttribute{
-				Description: "Starting pages, Markdown by path, usually { for f in fileset(\"${path.module}/knowledge\", \"**/*.md\") : f => file(\"${path.module}/knowledge/${f}\") }. " +
+				Description: "Starting pages, Markdown by path, usually `{ for f in fileset(\"${path.module}/knowledge\", \"**/*.md\") : f => file(\"${path.module}/knowledge/${f}\") }`. " +
 					"Tex writes a page that is missing or empty and was never seeded, and updates one while it still has the text a seed last wrote. " +
 					"Once the curator or a person changes, moves or deletes a page, it is theirs: an apply leaves it as it is and warns. " +
 					"A page dropped from the seed stays in the knowledge base. The state holds the seed as configured, so the curator's edits never show as a change.",

@@ -746,6 +746,14 @@ starts its own `glen serve` on loopback with a local store and process
 sandboxes. `psql` must be on `PATH`. Without `TF_ACC=1`, `GLEN_BIN` and
 `DATABASE_URL`, those subtests skip.
 
+### Reference pages
+
+The Terraform registry shows the pages in `docs/`. `go generate ./...`
+makes them from the schemas' descriptions and the files in `examples/`,
+and needs `terraform` on `PATH`. Run it and commit `docs/` with any change
+to a schema or an example; CI fails when they differ. A new resource needs
+`examples/resources/<name>/resource.tf` and `import.sh`.
+
 ### Releases
 
 A tag `v*` runs `.github/workflows/release.yml`, which builds the provider
