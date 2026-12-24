@@ -9,6 +9,11 @@ import (
 	"github.com/try-tex-ai/terraform-provider-tex/internal/provider"
 )
 
+// docs/ is what the Terraform registry shows: the schemas' descriptions and
+// the files in examples/.
+//go:generate terraform fmt -recursive examples
+//go:generate go run github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs@v0.25.0 generate --provider-name tex --rendered-provider-name Tex
+
 var version = "dev"
 
 func main() {

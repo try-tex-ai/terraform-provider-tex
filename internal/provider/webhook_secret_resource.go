@@ -50,9 +50,9 @@ var (
 	}
 	signedWebhook = webhookSource{
 		name: "hook", typeName: "signed_webhook_secret", said: "signed webhook",
-		description: "The secret any service signs its deliveries to the org's signed webhook with, as the console's Settings, Signed webhook sets it: a POST to the path followed by /<event>, with the header X-Tex-Signature-256 set to sha256= and the HMAC-SHA256 of the body in hex. Agents with a webhook trigger on hook:<event> start on those deliveries. Tex keeps it in the org's vault and never answers it. One per org; destroying the resource removes it, and Tex then refuses every delivery.",
+		description: "The secret any service signs its deliveries to the org's signed webhook with, as the console's Settings, Signed webhook sets it: a POST to the path followed by `/<event>`, with the header X-Tex-Signature-256 set to sha256= and the HMAC-SHA256 of the body in hex. Agents with a webhook trigger on `hook:<event>` start on those deliveries. Tex keeps it in the org's vault and never answers it. One per org; destroying the resource removes it, and Tex then refuses every delivery.",
 		secretDoc:   "The secret, the same as the service signs with.",
-		pathDoc:     "The path on Tex's address that the service delivers to, followed by /<event>.",
+		pathDoc:     "The path on Tex's address that the service delivers to, followed by `/<event>`.",
 	}
 )
 

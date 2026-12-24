@@ -35,7 +35,7 @@ func (p *glenProvider) Metadata(_ context.Context, _ provider.MetadataRequest, r
 
 func (p *glenProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages Tex agents, knowledge bases, tools and members through Tex's admin API.",
+		Description: "Keeps a Tex org as code, through Tex's admin API: its agents, knowledge bases, feeds, tools, members, roles, tool policies, model keys, webhook secrets and auto refill. Needs Terraform 1.11 or later and an admin's personal API token.",
 		Attributes: map[string]schema.Attribute{
 			"url": schema.StringAttribute{
 				Description: "Tex's admin listener, such as https://app.trytex.ai. Defaults to TEX_URL, or GLEN_URL.",

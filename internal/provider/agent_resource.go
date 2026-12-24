@@ -61,11 +61,11 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				Computed:    true,
 			},
 			"knowledge_base": schema.StringAttribute{
-				Description: "The tex_knowledge_base this agent reads, usually tex_knowledge_base.<name>.name. Tex refuses the apply if no such knowledge base exists.",
+				Description: "The tex_knowledge_base this agent reads, usually `tex_knowledge_base.<name>.name`. Tex refuses the apply if no such knowledge base exists.",
 				Optional:    true,
 			},
 			"allowed_message_senders": schema.ListAttribute{
-				Description: "Who may message this agent: roles, usually tex_role.<name>.name, whose members may start it, reply to it, answer its questions, allow or deny its held tool calls and stop it; and agents, as agent:<name>, which may give it work with Tex's add_tasks tool. Its admins always may, and member names everyone in the org. Unset, every member may message it and no agent may, only admins allow its held calls, and admins are told of its asks; set, only those named and admins may, so a list of agents alone leaves its people to the admins. An agent that asks for a report when the work ends must name, in its own list, the agent doing it. Tex refuses the apply if the org has no such role.",
+				Description: "Who may message this agent: roles, usually `tex_role.<name>.name`, whose members may start it, reply to it, answer its questions, allow or deny its held tool calls and stop it; and agents, as `agent:<name>`, which may give it work with Tex's add_tasks tool. Its admins always may, and member names everyone in the org. Unset, every member may message it and no agent may, only admins allow its held calls, and admins are told of its asks; set, only those named and admins may, so a list of agents alone leaves its people to the admins. An agent that asks for a report when the work ends must name, in its own list, the agent doing it. Tex refuses the apply if the org has no such role.",
 				ElementType: types.StringType,
 				Optional:    true,
 			},
@@ -86,7 +86,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 							Required:    true,
 						},
 						"files": schema.MapAttribute{
-							Description: "The skill's text files by path in its dir, SKILL.md among them, usually { for f in fileset(\"${path.module}/skills/<name>\", \"**\") : f => file(\"${path.module}/skills/<name>/${f}\") }.",
+							Description: "The skill's text files by path in its dir, SKILL.md among them, usually `{ for f in fileset(\"${path.module}/skills/<name>\", \"**\") : f => file(\"${path.module}/skills/<name>/${f}\") }`.",
 							ElementType: types.StringType,
 							Optional:    true,
 						},
@@ -109,7 +109,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 					Attributes: map[string]schema.Attribute{
 						"schedule": schema.StringAttribute{Description: "A five-field cron expression, UTC.", Optional: true},
 						"feed":     schema.StringAttribute{Description: "A feed this Tex has, by name; the console's agent form lists them.", Optional: true},
-						"webhook":  schema.StringAttribute{Description: "<source>:<event>, such as github:pull_request.", Optional: true},
+						"webhook":  schema.StringAttribute{Description: "`<source>:<event>`, such as github:pull_request.", Optional: true},
 						"conversation": schema.ListAttribute{
 							Description: "A webhook trigger's conversation key: up to 4 JSON Pointers into the delivery's body, such as [\"/repository/id\", \"/issue/number\"]. A delivery whose values match an open conversation's joins its session instead of starting one; the conversation moves to a new session once that one has used its turn or token budget or was stopped. Unset: each delivery starts a session.",
 							ElementType: types.StringType,
@@ -117,7 +117,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 							Validators:  []validator.List{pointerCount{}},
 						},
 						"slack": schema.StringAttribute{Description: "A Slack channel's id, such as C0123ABCD: a top-level message there that mentions Tex's bot starts a session, which answers in the message's thread. Tex's Slack app must be added to the org and its bot invited to the channel.", Optional: true},
-						"mail":  schema.StringAttribute{Description: "Who may start the agent by mail to its own address, <agent>.<org>@ the deployment's agents' domain: * for anyone, @example.com for a domain, or one address, in lower case. A domain or an address counts only when the mail passes DMARC. A mail starts a session, and each reply in its thread joins it.", Optional: true},
+						"mail":  schema.StringAttribute{Description: "Who may start the agent by mail to its own address, `<agent>.<org>@` the deployment's agents' domain: * for anyone, @example.com for a domain, or one address, in lower case. A domain or an address counts only when the mail passes DMARC. A mail starts a session, and each reply in its thread joins it.", Optional: true},
 					},
 				},
 			},
@@ -125,7 +125,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				Description: "What the agent may use in its sandbox.",
 				Attributes: map[string]schema.Attribute{
 					"mcp": schema.ListNestedAttribute{
-						Description: "The tools the agent uses, by name: a tex_tool, usually tex_tool.<name>.name, or an MCP server this deployment has.",
+						Description: "The tools the agent uses, by name: a tex_tool, usually `tex_tool.<name>.name`, or an MCP server this deployment has.",
 						Optional:    true,
 						NestedObject: schema.NestedAttributeObject{
 							Attributes: map[string]schema.Attribute{
@@ -149,6 +149,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				},
 			},
 			"sandbox": schema.SingleNestedBlock{
+				Description: "The container each session runs in, and what it may reach on the network.",
 				Attributes: map[string]schema.Attribute{
 					"image": schema.StringAttribute{Description: "Container image override.", Optional: true},
 					"egress": strs("The hosts the sandbox may connect to through Tex's egress proxy, besides Tex: a hostname such as api.github.com, " +
@@ -164,6 +165,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				},
 			},
 			"budget": schema.SingleNestedBlock{
+				Description: "The agent's limits.",
 				Attributes: map[string]schema.Attribute{
 					"tokens_per_session": count("Token limit per session."),
 					"sessions_per_day":   count("Session limit per day."),
@@ -192,7 +194,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 						Description: "Email to the org's members.",
 						Attributes: map[string]schema.Attribute{
 							"to": schema.ListAttribute{
-								Description: "Required in an email block. The org members Tex emails, by their sign-in address, usually tex_member.<name>.email. Tex refuses the apply if one is not a member of the org, or if on names an event and to names no one.",
+								Description: "Required in an email block. The org members Tex emails, by their sign-in address, usually `tex_member.<name>.email`. Tex refuses the apply if one is not a member of the org, or if on names an event and to names no one.",
 								ElementType: types.StringType,
 								Optional:    true,
 							},
