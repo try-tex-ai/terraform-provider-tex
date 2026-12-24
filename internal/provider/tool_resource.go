@@ -18,13 +18,14 @@ import (
 )
 
 type toolModel struct {
-	Name       types.String         `tfsdk:"name"`
-	URL        types.String         `tfsdk:"url"`
-	Sample     types.String         `tfsdk:"sample"`
-	Builtin    types.String         `tfsdk:"builtin"`
-	CLI        *toolCLIModel        `tfsdk:"cli"`
-	Connect    *toolConnectModel    `tfsdk:"connect"`
-	Credential *toolCredentialModel `tfsdk:"credential"`
+	Name        types.String         `tfsdk:"name"`
+	Description types.String         `tfsdk:"description"`
+	URL         types.String         `tfsdk:"url"`
+	Sample      types.String         `tfsdk:"sample"`
+	Builtin     types.String         `tfsdk:"builtin"`
+	CLI         *toolCLIModel        `tfsdk:"cli"`
+	Connect     *toolConnectModel    `tfsdk:"connect"`
+	Credential  *toolCredentialModel `tfsdk:"credential"`
 	// The credential's value: write-only, so never in plan or state.
 	CredentialWO        types.String `tfsdk:"credential_wo"`
 	CredentialWOVersion types.Int64  `tfsdk:"credential_wo_version"`
@@ -67,7 +68,7 @@ type toolConnectModel struct {
 }
 
 func (m toolModel) spec() tex.ToolSpec {
-	s := tex.ToolSpec{Name: m.Name.ValueString(), URL: m.URL.ValueStringPointer(), Sample: m.Sample.ValueStringPointer(), Builtin: m.Builtin.ValueStringPointer()}
+	s := tex.ToolSpec{Name: m.Name.ValueString(), Description: m.Description.ValueStringPointer(), URL: m.URL.ValueStringPointer(), Sample: m.Sample.ValueStringPointer(), Builtin: m.Builtin.ValueStringPointer()}
 	if m.Connect != nil {
 		s.Connect = &tex.ToolConnect{Provider: m.Connect.Provider.ValueStringPointer(), Scopes: m.Connect.Scopes}
 	}
@@ -101,11 +102,12 @@ func (m toolModel) spec() tex.ToolSpec {
 func toolModelOf(t tex.Tool) toolModel {
 	s := t.Spec
 	m := toolModel{
-		Name:    types.StringValue(s.Name),
-		URL:     types.StringPointerValue(s.URL),
-		Sample:  types.StringPointerValue(s.Sample),
-		Builtin: types.StringPointerValue(s.Builtin),
-		Version: types.Int64Value(t.Version),
+		Name:        types.StringValue(s.Name),
+		Description: types.StringPointerValue(s.Description),
+		URL:         types.StringPointerValue(s.URL),
+		Sample:      types.StringPointerValue(s.Sample),
+		Builtin:     types.StringPointerValue(s.Builtin),
+		Version:     types.Int64Value(t.Version),
 		// Tex never answers the value, nor which version of it was set.
 		CredentialWO:        types.StringNull(),
 		CredentialWOVersion: types.Int64Null(),
@@ -210,6 +212,10 @@ func (r *toolResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 				Description:   "The tool's name, kebab-case and not tex or glen. Agents name it in tools.mcp. Changing it replaces the tool.",
 				Required:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+			},
+			"description": schema.StringAttribute{
+				Description: "What the tool is for, in one line of at most 300 characters. The console shows it beside the tool, and Tex reads it when it helps write an agent.",
+				Optional:    true,
 			},
 			"url": schema.StringAttribute{
 				Description: "Where the MCP server answers, http or https. Set exactly one of url, sample, builtin and cli.",

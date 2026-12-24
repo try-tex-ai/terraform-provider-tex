@@ -402,6 +402,7 @@ resource "tex_agent" "alert_triage" {
 | Argument | Notes |
 |---|---|
 | `name` | Required. Kebab-case, not `tex` or `glen`. Changing it replaces the tool. Tool names and agent names are separate. |
+| `description` | What the tool is for, in one line of at most 300 characters. The console shows it beside the tool, and Tex reads it when it helps write an agent. |
 | `url` | Where the MCP server answers, http or https. Set exactly one of `url`, `sample`, `builtin` and `cli`. |
 | `sample` | A sample MCP server Tex answers itself: `meetings` or `incident`. |
 | `builtin` | One of Tex's own tools: `mail`, whose `send_mail` sends from each agent's own address and starts held for a person's Allow. |

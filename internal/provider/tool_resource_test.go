@@ -164,11 +164,12 @@ resource "tex_tool" "meetings" {
 				{
 					Config: b.config(`
 resource "tex_tool" "meetings" {
-  name = "meetings"
-  url  = "https://meetings.example/mcp"
+  name        = "meetings"
+  description = "The team's meetings"
+  url         = "https://meetings.example/mcp"
 }
 `),
-					Check: b.glenHasTool(tex.ToolSpec{Name: "meetings", URL: str("https://meetings.example/mcp")}, 2),
+					Check: b.glenHasTool(tex.ToolSpec{Name: "meetings", Description: str("The team's meetings"), URL: str("https://meetings.example/mcp")}, 2),
 				},
 			},
 		})

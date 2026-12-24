@@ -71,6 +71,7 @@ resource "tex_agent" "alert_triage" {
 - `credential` (Block, Optional) The tool's own credential, which Tex adds to every call an agent makes to it as the service, outside the sandbox. The block names its kind; the value is credential_wo, or is set on the tool's page in the console. Removing the block, or changing its kind, deletes the value from the org's vault. (see [below for nested schema](#nestedblock--credential))
 - `credential_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) The credential's value: the API key, or the OAuth2 client's secret. Write-only: Terraform sends it to Tex and keeps it in neither plan nor state, and Tex keeps it in the org's vault and never answers it. It is written when the tool is created and whenever credential_wo_version changes. Leave it out to set the value on the tool's page in the console. Needs the credential block and Terraform 1.11 or later.
 - `credential_wo_version` (Number) Change it to write credential_wo again, such as to rotate the key. Terraform compares it, never the value.
+- `description` (String) What the tool is for, in one line of at most 300 characters. The console shows it beside the tool, and Tex reads it when it helps write an agent.
 - `sample` (String) A sample MCP server Tex answers itself, such as meetings. Set exactly one of url, sample, builtin and cli.
 - `url` (String) Where the MCP server answers, http or https. Set exactly one of url, sample, builtin and cli.
 
