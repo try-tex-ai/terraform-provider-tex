@@ -30,7 +30,7 @@ terraform {
   required_providers {
     tex = {
       source  = "try-tex-ai/tex"
-      version = "~> 0.5"
+      version = "~> 0.7"
     }
   }
 }
@@ -46,7 +46,7 @@ Run `terraform init` to install the provider from the Terraform registry.
 | Setting | Environment variable | Notes |
 |---|---|---|
 | `url` | `TEX_URL`, or `GLEN_URL` | Tex's API, as the console's Settings shows it under API and Terraform. |
-| `api_key` | `TEX_API_KEY`, or `GLEN_API_KEY` | An admin's personal API token, `glenpat_...`. Sensitive. |
+| `api_key` | `TEX_API_KEY`, or `GLEN_API_KEY` | An admin's personal API token, `texpat_...`. Sensitive. |
 
 Terraform does not save provider settings in state, so the token can come
 from an ephemeral value, such as a secret manager's:
@@ -105,11 +105,11 @@ resource "tex_agent" "alert_triage" {
 | `model` | Required. |
 | `harness` | Optional. Unset, Tex picks it and the attribute holds Tex's choice: `claude-code` for a Claude model, and `codex` for an OpenAI model on a Tex that runs Codex. Set it only to pin one Tex would also pick. |
 | `trigger` | Repeated block. Each sets exactly one of `schedule` (five-field cron, UTC), `feed` (a feed's name, usually `tex_feed.<name>.name`, or one the deployment polls) `webhook` (`<source>:<event>`: `github:pull_request`, `stripe:invoice.payment_failed`, or `hook:<event>` for the signed webhook), `slack` (a Slack channel's id, such as `C0123ABCD`: a top-level message there that mentions Tex's bot starts a session, which answers in the message's thread; Tex's Slack app must be added to the org and its bot invited to the channel) and `mail` (who may start the agent by mail to its own address, `<agent>.<org>@` the deployment's agents' domain: `*` for anyone, `@example.com` for a domain, or one address; a domain or an address counts only when the mail passes DMARC, and each reply in a mail's thread joins its session). Messages need no trigger: any member can message any agent with their own token. A `webhook` trigger may also set `conversation`, up to 4 JSON Pointers into the delivery's body, such as `["/repository/id", "/issue/number"]`: a delivery whose values match an open conversation's joins its session instead of starting one, and the conversation moves to a new session once that one has used its turn or token budget or was stopped. |
-| `tools` | Block. `mcp`: the tools the agent uses, a list of `{ server, as, policies }`, where `server` is a tool's name, usually `tex_tool.<name>.name`, `as` is `user`, `agent` or `service` (unset), and `policies` holds back the tool's functions for this agent, by function name: `approve` (a call waits for a person's approval in its session) or `never` (Tex refuses it). A function gets the stricter of the agent's policy and the org's, which admins set with `tex_tool_policy` or on the tool's page in the console, so an agent makes one stricter, never looser. Tex refuses a policy while a CLI tool of the same service that the agent has sends every request with its credential. See [Define a tool](#define-a-tool). |
+| `tools` | Block. `mcp`: the tools the agent uses, a list of `{ server, as, policies }`, where `server` is a tool's name, usually `tex_tool.<name>.name`, `as` is `agent`, the account an admin connects for the agent on the tool's page, or `service` (unset), the tool's own credential, and `policies` holds back the tool's functions for this agent, by function name: `approve` (a call waits for a person's approval in its session) or `never` (Tex refuses it). A function gets the stricter of the agent's policy and the org's, which admins set with `tex_tool_policy` or on the tool's page in the console, so an agent makes one stricter, never looser. Tex refuses a policy while a CLI tool of the same service that the agent has sends every request with its credential. See [Define a tool](#define-a-tool). |
 | `sandbox` | Block. `image`: a container image for the sandbox. `egress`: the hosts the sandbox may connect to, besides Tex: a hostname such as `api.github.com`, or `*.` and a domain such as `*.githubusercontent.com`; unset, it reaches Tex only. `web_search`: the model provider's server-side web search, which runs at the provider, past the egress list; off when unset. `web`: `allowlist` or `open`; `open` adds Tex's web_fetch tool, which fetches outside the sandbox only URLs the session has already seen; `allowlist` when unset. |
 | `budget` | Block. `tokens_per_session`, `sessions_per_day`, `max_turns` and `dollars_per_day` (what the agent's sessions of the last 24 hours may cost before its next tasks wait). |
 | `queue` | Block. `at_once`: how many of the agent's tasks run at once. `attempts`: how many times a task is tried when its run breaks after the model has answered; once when unset. `events_wait`: how long a webhook's event waits before Tex drops it, such as `12h`; 24h when unset. |
-| `notify` | Block. `email`, a block: `to`, required, the org members Tex emails, by their sign-in address, usually `tex_member.<name>.email`; and `on`, what it emails them on, each at most once: `finished` (a session settled done, with no ask open), `failed` (a session failed, not stopped by a budget) and `needs_you` (it asked, Tex held one of its calls, or a budget stopped it). Unset, Tex emails no one. Tex refuses an address that is not a member's. |
+| `notify` | Block. `email`, a block: `to`, required, the org members Tex emails, by their sign-in address, usually `tex_member.<name>.email`; and `on`, what it emails them on, each at most once: `finished` (a session settled done, with no ask open), `failed` (a session failed, not stopped by a budget) and `needs_you` (it asked, Tex held one of its calls, or a budget stopped it). Unset, Tex emails no one. Tex refuses an address that is not a member's. `slack`, a block: `channel`, required, the id of the channel its questions and held calls are posted to; `on`, `finished` and `failed`, to post those too; and `post_to`, up to 20 channels the agent may post to itself, each `{ channel, about }`. |
 | `knowledge_base` | The knowledge base the agent reads, usually `tex_knowledge_base.<name>.name`. |
 | `skill` | Repeated block. A skill the agent's sessions can load: `name`, the skill's dir name; `files`, its text files by path, `SKILL.md` among them; `files_base64`, its other files; and `executable`, the paths a session may run directly. See [Give an agent skills](#give-an-agent-skills). |
 | `version` | Computed. The agent's version in Tex. |
@@ -392,7 +392,7 @@ resource "tex_agent" "alert_triage" {
     mcp = [
       { server = tex_tool.tickets.name },
       { server = tex_tool.datadog.name },
-      { server = tex_tool.notion.name, as = "user" },
+      { server = tex_tool.notion.name, as = "agent" },
       { server = tex_tool.github.name, as = "agent" },
     ]
   }
@@ -401,13 +401,13 @@ resource "tex_agent" "alert_triage" {
 
 | Argument | Notes |
 |---|---|
-| `name` | Required. Kebab-case, not `glen`. Changing it replaces the tool. Tool names and agent names are separate. |
+| `name` | Required. Kebab-case, not `tex` or `glen`. Changing it replaces the tool. Tool names and agent names are separate. |
 | `url` | Where the MCP server answers, http or https. Set exactly one of `url`, `sample`, `builtin` and `cli`. |
-| `sample` | A sample MCP server Tex answers itself: `meetings`. |
+| `sample` | A sample MCP server Tex answers itself: `meetings` or `incident`. |
 | `builtin` | One of Tex's own tools: `mail`, whose `send_mail` sends from each agent's own address and starts held for a person's Allow. |
 | `cli` | Block. A service the agents' CLIs call. Tex adds the connection's token to requests to its `hosts` outside the sandbox, so the token never enters it. `hosts` is a list of `{ host, auth, user, requests, others }`: `host` is one lowercase hostname, and `auth` is how the token is written, `bearer` (unset) or `basic` with `user` as the user. `requests`, when set, are the only requests the proxy sends on the host with the token, each `{ method, path }`. With `others` unset or `refuse`, any other gets Tex's 403, never reaches the service and is on the session refused; with `others = "anonymous"` it goes with no token at all. In a `path`, `*` matches within one segment and a final `**` the rest of the path. Paths compare without case, and one with an empty, `.` or `..` segment, or a character other than a letter, a digit and `-._~+,=:@`, is named by no rule. `allow` lists hosts the sandbox reaches untouched, such as `*.githubusercontent.com`. `env` sets variables in the sandbox to a stand-in, for a client that will not run without a token. A host with `auth = "aws"` is an AWS endpoint, such as `logs.us-west-2.amazonaws.com`: Tex signs its requests with SigV4 for `aws_service` and `aws_region`, with a session of `aws_role`, an IAM role whose name begins `glen-tool-` and which Tex assumes for each session from the org's own session, with the org's id as the external id. The role's policy is what the tool may do, so an AWS host takes no `requests`. A `cli` tool needs `connect` with a `provider`, unless every host is AWS's, when it has none. |
 | `connect` | Block. People and agents sign in to the tool, in the console. `provider` is an AgentCore Identity OAuth2 provider made outside Tex; unset, Tex makes its own when the tool is created. `scopes` are what a connection asks for; changing them means everyone connects again. A sample takes no `connect`. |
-| `credential` | Block. The tool's own credential, which Tex adds to every call an agent makes to it as the service, outside the sandbox. `kind` is `api-key`, a key sent as it is in `header`, or as `Authorization: Bearer` with `header` unset; `service`, an OAuth2 client's secret that Tex trades at `token_url` for a token by the client credentials grant, as `client_id`, asking for `scopes`; or `github-app`, a GitHub App's private key, with which Tex signs as the App `client_id` and trades at `token_url` (an installation's `access_tokens` endpoint) for an installation token per session, reaching the repositories in `scopes` (unset, all the installation's), so agents act on GitHub as the App. A `url` tool takes one, and a `cli` tool takes a `github-app` one in place of `connect`. Removing the block deletes the value from the org's vault. |
+| `credential` | Block. The tool's own credential, which Tex adds to every call an agent makes to it as the service, outside the sandbox. `kind` is `api-key`, a key sent as it is in `header`, or as `Authorization: Bearer` with `header` unset; `service`, an OAuth2 client's secret that Tex trades at `token_url` for a token by the client credentials grant, as `client_id`, asking for `scopes`; or `github-app`, a GitHub App's private key, with which Tex signs as the App `client_id` and trades at `token_url` (an installation's `access_tokens` endpoint) for an installation token per session, reaching the repositories in `scopes` (unset, all the installation's), so agents act on GitHub as the App. Tex's own GitHub App, connected in Settings, GitHub, needs neither, and this provider does not take it: make that tool in the console. A `url` tool takes one, and a `cli` tool takes a `github-app` one in place of `connect`. Removing the block deletes the value from the org's vault. |
 | `credential_wo` | Write-only and sensitive: the credential's value, the key or the client's secret. Terraform keeps it in neither plan nor state, and Tex keeps it in the org's vault and never shows it. Written when the tool is created and whenever `credential_wo_version` changes. Leave it out to set the value on the tool's page in the console. |
 | `credential_wo_version` | Change it to write `credential_wo` again, such as to rotate the key. A plan compares it, never the value. |
 | `version` | Computed. The tool's version in Tex. |
@@ -425,7 +425,7 @@ Tex checks the rest at apply and the apply fails with Tex's message.
 Sign-in belongs to a person or an agent, and happens on the tool's page
 in the console. Terraform declares the tool and its `connect`, never
 anyone's connection. An agent that names a tool people sign in to takes
-`as = "user"` or `as = "agent"`.
+`as = "agent"`.
 
 Tex refuses to change the url or the provider of a tool people sign in
 to, since their connections were made for that address. Replace the tool
@@ -480,7 +480,7 @@ admins allow its held calls, and the admins are the ones told.
 resource "tex_role" "security" {
   name        = "security"
   description = "Allows containment."
-  members     = [tex_member.ana.email]
+  members     = ["ana@example.com"] # already a member of the org
 }
 
 resource "tex_agent" "alert_triage" {
