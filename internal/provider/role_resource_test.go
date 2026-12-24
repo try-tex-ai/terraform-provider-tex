@@ -111,6 +111,66 @@ func TestRoleHeldByMembersNamedByAnAgent(t *testing.T) {
 	})
 }
 
+// memberRoleConfig is a role held by the members of tex_member.ben.
+const memberRoleConfig = `
+resource "tex_member" "ben" {
+  email = "ben@tf.example"
+  role  = "member"
+}
+
+resource "tex_role" "security" {
+  name    = "security"
+  members = [tex_member.ben.email]
+}
+`
+
+// Terraform knows no resource's attributes while it validates, so a
+// reference in members is unknown then, whoever it names.
+func TestRoleMembersFromATexMember(t *testing.T) {
+	t.Parallel()
+	eachBackend(t, func(t *testing.T, b backend) {
+		b.seedMember(t, "ana@tf.example", "admin")
+		b.seedMember(t, "ben@tf.example", "member")
+		b.test(t, resource.TestCase{
+			Steps: []resource.TestStep{
+				{
+					Config:             b.config(memberRoleConfig),
+					ResourceName:       "tex_member.ben",
+					ImportState:        true,
+					ImportStateId:      "ben@tf.example",
+					ImportStatePersist: true,
+				},
+				{
+					Config: b.config(memberRoleConfig),
+					Check:  b.glenHasRole("security", "", "ben@tf.example"),
+				},
+			},
+		})
+	})
+}
+
+// A new tex_member is an invitation, which holds no role until it is
+// accepted. The first apply invites and says so; one after the person
+// joins makes the role.
+func TestRoleHeldByANewMemberWaitsForThemToJoin(t *testing.T) {
+	t.Parallel()
+	b := newBackend(startFake(t, "key"), "key", false)
+	b.seedMember(t, "ana@tf.example", "admin")
+	b.test(t, resource.TestCase{
+		Steps: []resource.TestStep{
+			{
+				Config:      b.config(memberRoleConfig),
+				ExpectError: regexp.MustCompile(`no\s+role:\s+ben@tf.example.\s+Once\s+they\s+join,\s+apply\s+again`),
+			},
+			{
+				PreConfig: func() { b.seedMember(t, "ben@tf.example", "member") },
+				Config:    b.config(memberRoleConfig),
+				Check:     b.glenHasRole("security", "", "ben@tf.example"),
+			},
+		},
+	})
+}
+
 func TestRoleAnAgentNamesStays(t *testing.T) {
 	t.Parallel()
 	eachBackend(t, func(t *testing.T, b backend) {
