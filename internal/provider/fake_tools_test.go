@@ -241,9 +241,29 @@ func (f *fakeGlen) getModelKeys(w http.ResponseWriter, _ *http.Request) {
 			in, by, last4 := "vault", "terraform-admin@example.com", v[len(v)-4:]
 			k = tex.ModelKey{Set: true, In: &in, SetBy: &by, Last4: &last4}
 		}
+		if p == "openrouter" {
+			k.KeptData = f.keptData
+		}
 		keys[p] = k
 	}
 	answer(w, keys)
+}
+
+func (f *fakeGlen) putKeptData(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Allowed bool `json:"allowed"`
+	}
+	raw, _ := io.ReadAll(r.Body)
+	if err := strictJSON(raw, &body); err != nil {
+		fail(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	f.keptData = tex.KeptData{}
+	if body.Allowed {
+		by, at := "terraform-admin@example.com", "2026-12-31T12:00:00Z"
+		f.keptData = tex.KeptData{Allowed: true, By: &by, At: &at}
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (f *fakeGlen) putModelKey(w http.ResponseWriter, r *http.Request) {

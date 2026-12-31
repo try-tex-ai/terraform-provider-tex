@@ -7,7 +7,8 @@ code: each agent is a `tex_agent`, each knowledge base a
 of the org's tools a `tex_tool`, each of its
 people a `tex_member`, each of its own roles a `tex_role`, each policy
 on a tool's function a `tex_tool_policy`, the org's model keys
-`tex_model_key`, its webhooks' secrets `tex_github_webhook_secret`,
+`tex_model_key`, whether OpenRouter's hosts may keep its data
+`tex_openrouter_kept_data`, its webhooks' secrets `tex_github_webhook_secret`,
 `tex_stripe_webhook_secret` and `tex_signed_webhook_secret`, and its
 auto refill `tex_auto_refill`.
 `terraform plan` shows what would change, and `terraform apply` changes
@@ -541,6 +542,22 @@ resource "tex_model_key" "anthropic" {
 Destroying it removes the org's key of that provider; a refresh that finds
 none set shows it as one to create. `terraform import
 tex_model_key.anthropic anthropic` brings in a key set in the console.
+
+## Allow OpenRouter hosts that keep data
+
+Some OpenRouter models run only on hosts that may keep prompts and answers.
+An org's agents may use them only once an admin says so. An org has one such
+setting, so declare at most one. The provider's token must be an admin's.
+
+```hcl
+resource "tex_openrouter_kept_data" "org" {
+  allowed = true
+}
+```
+
+`allowed_by` and `allowed_at` say who allowed it and when. Destroying the
+resource takes the yes back. `terraform import tex_openrouter_kept_data.org
+org` brings in the org's setting; any id works.
 
 ## Set a tool policy
 

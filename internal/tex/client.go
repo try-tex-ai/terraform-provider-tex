@@ -165,6 +165,20 @@ type ModelKey struct {
 	SetBy *string `json:"set_by"`
 	SetAt *string `json:"set_at"`
 	Last4 *string `json:"last4"`
+	// KeptData is OpenRouter's alone.
+	KeptData KeptData `json:"kept_data"`
+}
+
+// KeptData is whether the org's agents may use OpenRouter models whose
+// hosts may keep data, and who allowed it, when.
+type KeptData struct {
+	Allowed bool    `json:"allowed"`
+	By      *string `json:"by"`
+	At      *string `json:"at"`
+}
+
+func (c *Client) PutKeptData(ctx context.Context, allowed bool) error {
+	return c.do(ctx, http.MethodPut, "/v1/model-keys/openrouter/kept-data", map[string]bool{"allowed": allowed}, nil)
 }
 
 func (c *Client) ModelKeys(ctx context.Context) (map[string]ModelKey, error) {

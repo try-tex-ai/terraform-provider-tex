@@ -30,6 +30,8 @@ type fakeGlen struct {
 	// Each tool's credential value, and each provider's model key, as set.
 	credentials map[string]string
 	modelKeys   map[string]string
+	// Whether OpenRouter hosts may keep data, and who allowed it.
+	keptData tex.KeptData
 	// The org's auto refill, Tex's defaults until a PUT.
 	autoRefill tex.AutoRefill
 	// Each tool function's policy an admin set, and each webhook's secret
@@ -85,6 +87,7 @@ func startFake(t *testing.T, adminKey string) string {
 	mux.HandleFunc("DELETE /v1/mcp-servers/{name}/credential", f.deleteCredential)
 	mux.HandleFunc("GET /v1/model-keys", f.getModelKeys)
 	mux.HandleFunc("PUT /v1/model-keys/{provider}", f.putModelKey)
+	mux.HandleFunc("PUT /v1/model-keys/openrouter/kept-data", f.putKeptData)
 	mux.HandleFunc("DELETE /v1/model-keys/{provider}", f.deleteModelKey)
 	f.memberRoutes(mux)
 	f.policyRoutes(mux)
