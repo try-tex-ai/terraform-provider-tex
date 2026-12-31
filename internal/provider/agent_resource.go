@@ -56,7 +56,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			},
 			"model": schema.StringAttribute{Description: "The model the agent runs on.", Required: true},
 			"harness": schema.StringAttribute{
-				Description: "The harness that runs each turn, such as claude-code. Unset, Tex picks it, and the attribute holds Tex's choice.",
+				Description: "The harness that runs each turn, such as claude-code or codex. The model decides it, so leave it unset: Tex picks it, and the attribute holds Tex's choice.",
 				Optional:    true,
 				Computed:    true,
 			},

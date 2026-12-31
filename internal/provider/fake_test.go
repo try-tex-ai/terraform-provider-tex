@@ -378,7 +378,8 @@ func glenAgentRules(s tex.AgentSpec) string {
 	if strings.TrimSpace(s.Model) == "" {
 		return "model must be set"
 	}
-	if runs := harnessFor(s.Model); s.Harness != "" && s.Harness != runs {
+	moved := s.Harness == "another" && strings.HasPrefix(s.Model, "openrouter/z-ai/")
+	if runs := harnessFor(s.Model); s.Harness != "" && s.Harness != runs && !moved {
 		return fmt.Sprintf("model %s runs on %s; set harness to %s or leave it out", s.Model, runs, runs)
 	}
 	for _, h := range s.Sandbox.Egress {
@@ -513,7 +514,8 @@ func (f *fakeGlen) notifyMembers(spec tex.AgentSpec) (tex.AgentSpec, string) {
 // harnessFor is the harness Tex gives a spec that leaves harness out.
 // The fake answers as a Tex where the harness follows the model, as
 // Tex decides: Codex for OpenAI's and OpenRouter's models,
-// Claude Code for the rest. A Tex with one harness gives claude-code to
+// Claude Code for the rest. It takes "another" for a model of Z.ai's,
+// as a Tex that has moved such models does. A Tex with one harness gives claude-code to
 // every model, and the provider takes either answer.
 func harnessFor(model string) string {
 	m := strings.ToLower(strings.TrimSpace(model))

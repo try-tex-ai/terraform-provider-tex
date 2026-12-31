@@ -184,3 +184,36 @@ func TestAgentOnAnOpenAIModelRunsOnCodexWhereGlenSaysSo(t *testing.T) {
 		},
 	})
 }
+
+// Tex moves an agent to another harness by saving a version of its own.
+func TestAgentTexMovesToAnotherHarnessPlansNoChange(t *testing.T) {
+	t.Parallel()
+	const model = "openrouter/z-ai/glm-5.3-flash"
+	key := randomKey(t)
+	b := newBackend(startFake(t, key), key, false)
+	b.test(t, resource.TestCase{
+		Steps: []resource.TestStep{
+			{
+				Config: b.config(coderConfig(model, "")),
+				Check:  resource.TestCheckResourceAttr("tex_agent.coder", "harness", "codex"),
+			},
+			{
+				PreConfig: func() {
+					a, err := b.api.GetAgent(context.Background(), "coder")
+					if err != nil {
+						t.Fatal(err)
+					}
+					a.Spec.Harness = "another"
+					if _, err := b.api.PutAgent(context.Background(), a.Spec); err != nil {
+						t.Fatal(err)
+					}
+				},
+				Config: b.config(coderConfig(model, "")),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+				},
+				Check: resource.TestCheckResourceAttr("tex_agent.coder", "harness", "another"),
+			},
+		},
+	})
+}
