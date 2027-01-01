@@ -32,7 +32,7 @@ terraform {
   required_providers {
     tex = {
       source  = "try-tex-ai/tex"
-      version = "~> 0.7"
+      version = "~> 0.8"
     }
   }
 }
@@ -592,8 +592,8 @@ tickets/close_ticket` brings in a policy set in the console, and
 ## Give a project GitHub repositories
 
 The repositories that one project's agents use through Tex's GitHub App. An
-owner of the GitHub account first connects it in the console, in Settings
-under GitHub, and ticks what the org may use; a project gets some of those.
+owner of the GitHub account first connects it in the console, in Org
+settings under GitHub, and ticks what the org may use; a project gets some of those.
 The project is made in Tex. The provider's token must be an admin's.
 
 ```hcl
