@@ -54,6 +54,8 @@ type fakeGlen struct {
 	archived map[string]bool
 	// Who has what, once the org's project access is on.
 	access *fakeAccess
+	// What each project gives its agents.
+	shared map[string]tex.SharedSettings
 }
 
 type fakeKnowledgeBase struct {
@@ -82,6 +84,7 @@ func startFake(t *testing.T, adminKey string) string {
 	mux.HandleFunc("PUT /v1/agents/{name}", f.putAgent)
 	mux.HandleFunc("DELETE /v1/agents/{name}", f.deleteAgent)
 	mux.HandleFunc("GET /v1/projects/{id}", f.getProject)
+	mux.HandleFunc("PUT /v1/projects/{id}", f.putProject)
 	mux.HandleFunc("POST /v1/validate/knowledge_base", f.validateKnowledgeBase)
 	mux.HandleFunc("GET /v1/knowledge-bases/{name}", f.getKnowledgeBase)
 	mux.HandleFunc("PUT /v1/knowledge-bases/{name}", f.putKnowledgeBase)
@@ -283,6 +286,12 @@ func (f *fakeGlen) putAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	if spec.AlsoReads != nil && len(*spec.AlsoReads) == 0 {
 		spec.AlsoReads = nil
+	}
+	if spec.LeavesOut == nil && !a.deleted {
+		spec.LeavesOut = a.spec.LeavesOut
+	}
+	if spec.LeavesOut != nil && len(*spec.LeavesOut) == 0 {
+		spec.LeavesOut = nil
 	}
 	if a.deleted || a.version == 0 || !a.spec.Equal(spec) {
 		a.version++

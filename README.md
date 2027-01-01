@@ -11,7 +11,8 @@ on a tool's function a `tex_tool_policy`, the org's model keys
 `tex_openrouter_kept_data`, its webhooks' secrets `tex_github_webhook_secret`,
 `tex_stripe_webhook_secret` and `tex_signed_webhook_secret`, its
 auto refill `tex_auto_refill`, the GitHub repositories a project uses
-`tex_project_repositories`, and each other thing a project or a role is given
+`tex_project_repositories`, what a project gives every agent in it
+`tex_project_settings`, and each other thing a project or a role is given
 `tex_project_knowledge_base`, `tex_role_tool` and the like.
 `terraform plan` shows what would change, and `terraform apply` changes
 it through Tex's admin API.
@@ -115,6 +116,7 @@ resource "tex_agent" "alert_triage" {
 | `notify` | Block. `email`, a block: `to`, required, the org members Tex emails, by their sign-in address, usually `tex_member.<name>.email`; and `on`, what it emails them on, each at most once: `finished` (a session settled done, with no ask open), `failed` (a session failed, not stopped by a budget) and `needs_you` (it asked, Tex held one of its calls, or a budget stopped it). Unset, Tex emails no one. Tex refuses an address that is not a member's. `slack`, a block: `channel`, required, the id of the channel its questions and held calls are posted to; `on`, `finished` and `failed`, to post those too; and `post_to`, up to 20 channels the agent may post to itself, each `{ channel, about }`. |
 | `knowledge_base` | The agent's main knowledge base, which it reads and which learns from its runs, usually `tex_knowledge_base.<name>.name`. |
 | `also_reads` | Up to eight other knowledge bases the agent reads and never writes. What it learns from one can end up in its `knowledge_base`, which it needs to have. Unset, Tex keeps the ones the agent has, such as those picked in the console; an empty list is none. |
+| `leaves_out` | What the agent does without of the settings its project gives every agent (`tex_project_settings`): `instructions`, `notify` and `skills`. Unset, Tex keeps what the agent leaves out, such as what was picked in the console; an empty set is nothing. |
 | `project` | Optional. The project the agent is in, by its name in Tex or its id. Unset, a new agent is in General, and the attribute holds the project the agent is in, or nothing for General. An agent stays in the project it was made in: Tex refuses a plan that names another. Agents give each other work only within a project. Tex refuses the apply if the org has no such project, or if the project does not have a tool or a knowledge base the agent uses. |
 | `skill` | Repeated block. A skill the agent's sessions can load: `name`, the skill's dir name; `files`, its text files by path, `SKILL.md` among them; `files_base64`, its other files; and `executable`, the paths a session may run directly. See [Give an agent skills](#give-an-agent-skills). |
 | `version` | Computed. The agent's version in Tex. |
@@ -634,6 +636,49 @@ Declare one resource for a project. Destroying it leaves the project with no
 repositories. `terraform import tex_project_repositories.security Security`
 brings in what a project uses. GitHub shares commits among a repository and its
 forks, so agents that read one may be able to read the others.
+
+## Give every agent of a project the same settings
+
+Instructions, who hears about runs, and skills that every agent of a project
+has beside its own, one made later too. An agent does without any of them that
+its `leaves_out` names. The project is made in Tex.
+
+```hcl
+resource "tex_project_settings" "security" {
+  project      = "Security"
+  instructions = file("${path.module}/security.md")
+
+  notify {
+    slack {
+      channel = tex_project_slack_channel.alerts.channel
+      on      = ["failed"]
+    }
+  }
+
+  skill {
+    name  = "house-style"
+    files = { for f in fileset("${path.module}/skills/house-style", "**") : f => file("${path.module}/skills/house-style/${f}") }
+  }
+}
+```
+
+| Attribute | Notes |
+|---|---|
+| `project` | Required: the project's name in Tex, or its id, which outlives a new name. `general` is the one every org starts with. |
+| `instructions` | What every agent reads before its own, which win where the two disagree. At most 20,000 bytes. |
+| `notify` | Who hears about the runs, beside whom each agent tells: an `email` block, a `slack` block or both, as an agent's. It has no `post_to`, which stays each agent's own. The project must have the Slack channel. |
+| `skill` | As an agent's. The agent's own skill of the same name takes its place, and both count towards the most an agent may have. |
+| `project_id` | Computed: the project's id. |
+
+It manages only the settings written here, and needs at least one. One left out
+stays as the console has it, and one taken out of the configuration is taken
+off the project, as all of them are on destroy. A plan is refused when it
+would write over a setting that someone made in the console.
+
+`terraform import tex_project_settings.security Security` takes every setting
+the project has. Write each one to keep in the configuration first: the next
+apply takes off those it does not name. An archived project leaves the state,
+and one brought back is imported again.
 
 ## Give a project what its agents use
 

@@ -21,6 +21,7 @@ type agentModel struct {
 	Queue                 *queueModel    `tfsdk:"queue"`
 	KnowledgeBase         types.String   `tfsdk:"knowledge_base"`
 	AlsoReads             types.Set      `tfsdk:"also_reads"`
+	LeavesOut             types.Set      `tfsdk:"leaves_out"`
 	AllowedMessageSenders []string       `tfsdk:"allowed_message_senders"`
 	Notify                *notifyModel   `tfsdk:"notify"`
 	Skill                 []skillModel   `tfsdk:"skill"`
@@ -105,7 +106,8 @@ func (m agentModel) spec() tex.AgentSpec {
 		Harness:               m.Harness.ValueString(),
 		Model:                 m.Model.ValueString(),
 		KnowledgeBase:         m.KnowledgeBase.ValueStringPointer(),
-		AlsoReads:             alsoReads(m.AlsoReads),
+		AlsoReads:             namesIn(m.AlsoReads),
+		LeavesOut:             namesIn(m.LeavesOut),
 		AllowedMessageSenders: m.AllowedMessageSenders,
 		Project:               m.Project.ValueString(),
 	}
@@ -138,36 +140,7 @@ func (m agentModel) spec() tex.AgentSpec {
 	if q := m.Queue; q != nil && !(q.AtOnce.IsNull() && q.Attempts.IsNull() && q.EventsWait.IsNull()) {
 		s.Queue = &tex.Queue{AtOnce: q.AtOnce.ValueInt64Pointer(), Attempts: q.Attempts.ValueInt64Pointer(), EventsWait: q.EventsWait.ValueStringPointer()}
 	}
-	if m.Notify != nil {
-		n := tex.Notify{}
-		if m.Notify.Email != nil {
-			n.Email = &tex.EmailNotify{To: m.Notify.Email.To, On: m.Notify.Email.On}
-		}
-		if m.Notify.Slack != nil && !m.Notify.Slack.Channel.IsNull() {
-			n.Slack = &tex.SlackNotify{Channel: m.Notify.Slack.Channel.ValueString(), On: m.Notify.Slack.On}
-			for name, p := range m.Notify.Slack.PostTo {
-				if n.Slack.PostTo == nil {
-					n.Slack.PostTo = map[string]tex.SlackPostTo{}
-				}
-				n.Slack.PostTo[name] = tex.SlackPostTo{Channel: p.Channel.ValueString(), About: p.About.ValueString()}
-			}
-		}
-		s.Notify = &n
-	}
-	for _, k := range m.Skill {
-		skill := tex.AgentSkill{Name: k.Name.ValueString(), Files: map[string]tex.SkillFile{}}
-		exec := map[string]bool{}
-		for _, p := range k.Executable {
-			exec[p] = true
-		}
-		for p, text := range k.Files {
-			skill.Files[p] = tex.SkillFile{Text: &text, Executable: exec[p]}
-		}
-		for p, b64 := range k.FilesBase64 {
-			skill.Files[p] = tex.SkillFile{Base64: &b64, Executable: exec[p]}
-		}
-		s.Skills = append(s.Skills, skill)
-	}
+	s.Notify, s.Skills = m.Notify.spec(), skillSpecs(m.Skill)
 	return s.Normalized()
 }
 
@@ -181,7 +154,8 @@ func canonicalModel(a tex.Agent) agentModel {
 		Model:                 types.StringValue(s.Model),
 		Harness:               types.StringValue(s.Harness),
 		KnowledgeBase:         types.StringPointerValue(s.KnowledgeBase),
-		AlsoReads:             alsoReadsSet(s.AlsoReads),
+		AlsoReads:             namesSet(s.AlsoReads),
+		LeavesOut:             namesSet(s.LeavesOut),
 		AllowedMessageSenders: nonEmpty(s.AllowedMessageSenders),
 		Project:               projectOf(s),
 		Version:               types.Int64Value(a.Version),
@@ -226,42 +200,7 @@ func canonicalModel(a tex.Agent) agentModel {
 	if q := s.Queue; q != nil {
 		m.Queue = &queueModel{AtOnce: types.Int64PointerValue(q.AtOnce), Attempts: types.Int64PointerValue(q.Attempts), EventsWait: types.StringPointerValue(q.EventsWait)}
 	}
-	if n := s.Notify; n != nil && (n.Email != nil || n.Slack != nil) {
-		m.Notify = &notifyModel{}
-		if n.Email != nil {
-			m.Notify.Email = &emailNotifyModel{To: orEmpty(n.Email.To), On: nonEmpty(n.Email.On)}
-		}
-		if n.Slack != nil {
-			m.Notify.Slack = &slackNotifyModel{Channel: types.StringValue(n.Slack.Channel), On: nonEmpty(n.Slack.On)}
-			for name, p := range n.Slack.PostTo {
-				if m.Notify.Slack.PostTo == nil {
-					m.Notify.Slack.PostTo = map[string]slackPostToModel{}
-				}
-				m.Notify.Slack.PostTo[name] = slackPostToModel{Channel: types.StringValue(p.Channel), About: types.StringValue(p.About)}
-			}
-		}
-	}
-	for _, k := range s.Skills {
-		sm := skillModel{Name: types.StringValue(k.Name)}
-		for p, f := range k.Files {
-			if f.Base64 != nil {
-				if sm.FilesBase64 == nil {
-					sm.FilesBase64 = map[string]string{}
-				}
-				sm.FilesBase64[p] = *f.Base64
-			} else if f.Text != nil {
-				if sm.Files == nil {
-					sm.Files = map[string]string{}
-				}
-				sm.Files[p] = *f.Text
-			}
-			if f.Executable {
-				sm.Executable = append(sm.Executable, p)
-			}
-		}
-		slices.Sort(sm.Executable)
-		m.Skill = append(m.Skill, sm)
-	}
+	m.Notify, m.Skill = canonicalNotify(s.Notify), canonicalSkills(s.Skills)
 	return m
 }
 
@@ -274,9 +213,9 @@ func projectOf(s tex.AgentSpec) types.String {
 	return types.StringValue(s.Project)
 }
 
-// alsoReads is the names in set, or nil when it is unset or unknown, which
+// namesIn is the names in set, or nil when it is unset or unknown, which
 // leaves what Tex has as it is.
-func alsoReads(set types.Set) *[]string {
+func namesIn(set types.Set) *[]string {
 	if set.IsNull() || set.IsUnknown() {
 		return nil
 	}
@@ -290,8 +229,8 @@ func alsoReads(set types.Set) *[]string {
 	return &names
 }
 
-// alsoReadsSet is the names Tex answers, which may leave out an empty list.
-func alsoReadsSet(names *[]string) types.Set {
+// namesSet is the names Tex answers, which may leave out an empty list.
+func namesSet(names *[]string) types.Set {
 	values := []attr.Value{}
 	if names != nil {
 		for _, n := range *names {
@@ -303,16 +242,18 @@ func alsoReadsSet(names *[]string) types.Set {
 
 // refreshed keeps m, as written, while Tex holds the spec it says. The
 // project is compared apart (agentResource.project), so that one made again
-// elsewhere changes nothing else. What the agent also reads is read on its
-// own, as it may change outside a configuration that does not say it.
+// elsewhere changes nothing else. What the agent also reads and what it
+// leaves out are read on their own, as they may change outside a configuration
+// that does not say them.
 func (m agentModel) refreshed(a tex.Agent) agentModel {
 	was, is := m.spec(), a.Spec
 	was.Project, is.Project = "", ""
 	was.AlsoReads, is.AlsoReads = nil, nil
+	was.LeavesOut, is.LeavesOut = nil, nil
 	if was.Equal(is) {
 		m.Project = projectOf(a.Spec)
 		m.Version = types.Int64Value(a.Version)
-		m.AlsoReads = alsoReadsSet(a.Spec.AlsoReads)
+		m.AlsoReads, m.LeavesOut = namesSet(a.Spec.AlsoReads), namesSet(a.Spec.LeavesOut)
 		return m
 	}
 	now := canonicalModel(a)

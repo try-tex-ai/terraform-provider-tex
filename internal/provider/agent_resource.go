@@ -77,6 +77,13 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				Optional:    true,
 				Computed:    true,
 			},
+			"leaves_out": schema.SetAttribute{
+				Description: "What this agent does without of the settings its project gives every agent, as tex_project_settings sets them: instructions, notify and skills. Unset, Tex keeps what the agent leaves out, such as what was picked in the console; an empty set is nothing, so it has them all.",
+				ElementType: types.StringType,
+				Optional:    true,
+				Computed:    true,
+				Validators:  []validator.Set{oneOfSettings{}},
+			},
 			"allowed_message_senders": schema.ListAttribute{
 				Description: "Who may message this agent besides its admins. Unset, everyone who has its project may, and no agent may; `member` says the same of people. An entry `agent:<name>` names an agent, which may give this one work with Tex's add_tasks tool, so a list of agents alone leaves its people to the admins: add `member` to keep them. An agent that asks for a report when the work ends must name, in its own list, the agent doing it. Tex refuses a role that the agent did not already name: give the project to the role in the console instead.",
 				ElementType: types.StringType,
@@ -94,34 +101,9 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			},
 		},
 		Blocks: map[string]schema.Block{
-			"skill": schema.ListNestedBlock{
-				Description: "A skill the agent's sessions can load: a SKILL.md, whose frontmatter names it and says when to use it, and the files beside it. " +
-					"Each session lists every skill by name and description and reads one in full when it uses it. Skills are mounted read-only, so nothing a session runs can change them; " +
-					"they change only with the agent, and each change is a new version. Tex refuses frontmatter keys it does not know, more than 20 skills, more than 50 files in one, and more than 1 MiB in all.",
-				NestedObject: schema.NestedBlockObject{
-					Attributes: map[string]schema.Attribute{
-						"name": schema.StringAttribute{
-							Description: "The skill's dir name, which its SKILL.md's name must match: at most 64 lowercase letters, digits and hyphens.",
-							Required:    true,
-						},
-						"files": schema.MapAttribute{
-							Description: "The skill's text files by path in its dir, SKILL.md among them, usually `{ for f in fileset(\"${path.module}/skills/<name>\", \"**\") : f => file(\"${path.module}/skills/<name>/${f}\") }`.",
-							ElementType: types.StringType,
-							Optional:    true,
-						},
-						"files_base64": schema.MapAttribute{
-							Description: "The skill's other files by path, each in base64, usually filebase64(\"...\").",
-							ElementType: types.StringType,
-							Optional:    true,
-						},
-						"executable": schema.SetAttribute{
-							Description: "The paths in files or files_base64 a session may run directly, such as scripts/enrich.sh. Unset, none is executable, and a session runs a script as bash scripts/enrich.sh.",
-							ElementType: types.StringType,
-							Optional:    true,
-						},
-					},
-				},
-			},
+			"skill": skillBlock("A skill the agent's sessions can load: a SKILL.md, whose frontmatter names it and says when to use it, and the files beside it. " +
+				"Each session lists every skill by name and description and reads one in full when it uses it. Skills are mounted read-only, so nothing a session runs can change them; " +
+				"they change only with the agent, and each change is a new version. Tex refuses frontmatter keys it does not know, more than 20 skills, more than 50 files in one, and more than 1 MiB in all."),
 			"trigger": schema.ListNestedBlock{
 				Description: "What starts a session. Each block sets exactly one of schedule, feed, webhook, slack and mail; a webhook trigger may also set conversation.",
 				NestedObject: schema.NestedBlockObject{
@@ -217,35 +199,10 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			"notify": schema.SingleNestedBlock{
 				Description: "Who Tex tells when one of the agent's sessions finishes, fails or needs someone, and the Slack channel its asks, held calls and chosen endings are posted to. Unset, Tex emails no one of them and posts nothing.",
 				Blocks: map[string]schema.Block{
-					"email": schema.SingleNestedBlock{
-						Description: "Email to the org's members.",
-						Attributes: map[string]schema.Attribute{
-							"to": schema.ListAttribute{
-								Description: "Required in an email block. The org members Tex emails, by their sign-in address, usually `tex_member.<name>.email`. Tex refuses the apply if one is not a member of the org, or if on names an event and to names no one.",
-								ElementType: types.StringType,
-								Optional:    true,
-							},
-							"on": schema.ListAttribute{
-								Description: "What Tex emails them on, each at most once: finished (a session settled done, with no ask open), failed (a session failed, not stopped by a budget) and needs_you (it asked, Tex held one of its calls, or a budget stopped it). Unset or empty, Tex emails them on none.",
-								ElementType: types.StringType,
-								Optional:    true,
-								Validators:  []validator.List{eachOnceOf(tex.NotifyOn)},
-							},
-						},
-					},
+					"email": emailBlock(),
 					"slack": schema.SingleNestedBlock{
 						Description: "A Slack channel each of the agent's asks and held calls is posted to, in the workspace the org added Tex's Slack app to. A reply in the post's thread is the session's next message, and an approver allows or denies a held call with its buttons.",
-						Attributes: map[string]schema.Attribute{
-							"channel": schema.StringAttribute{
-								Description: "Required in a slack block. The channel's id, such as C0123ABCD (a private channel's starts with G), from the channel's details in Slack. Tex's app must be in the channel.",
-								Optional:    true,
-							},
-							"on": schema.ListAttribute{
-								Description: "The endings also posted to the channel, each at most once, with the session's last message and a link to it: finished (a session settled done, with no ask open) and failed (a session failed, not stopped by a budget). Unset or empty, only asks and held calls are posted.",
-								ElementType: types.StringType,
-								Optional:    true,
-								Validators:  []validator.List{eachOnceOf(tex.SlackOn)},
-							},
+						Attributes: with(slackAttributes(), map[string]schema.Attribute{
 							"post_to": schema.MapNestedAttribute{
 								Description: "Channels the agent may post to at any time with Tex's slack_post tool, as Tex's app, keyed by the name the agent calls each by: lowercase letters, digits, - and _, at most 40, and at most 20 channels. The agent picks among them and cannot post anywhere else. Tex's app must be in each channel. A reply in a post's thread is the session's next message.",
 								Optional:    true,
@@ -262,7 +219,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 									},
 								},
 							},
-						},
+						}),
 					},
 				},
 			},
@@ -302,48 +259,8 @@ func (r *agentResource) ValidateConfig(ctx context.Context, req resource.Validat
 				"Only a webhook trigger has a conversation.")
 		}
 	}
-	// Checked once every skill is known, file() of a path Terraform
-	// makes among them.
-	var skillList types.List
-	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("skill"), &skillList)...)
-	var skills []skillModel
-	if tv, err := skillList.ToTerraformValue(ctx); err == nil && tv.IsFullyKnown() {
-		resp.Diagnostics.Append(skillList.ElementsAs(ctx, &skills, false)...)
-	}
-	for i, k := range skills {
-		for p := range k.Files {
-			if _, both := k.FilesBase64[p]; both {
-				resp.Diagnostics.AddAttributeError(path.Root("skill").AtListIndex(i).AtName("files_base64"), "Invalid skill",
-					fmt.Sprintf("%s is in both files and files_base64; a file is in one.", p))
-			}
-		}
-		for _, p := range k.Executable {
-			_, text := k.Files[p]
-			_, b64 := k.FilesBase64[p]
-			if !text && !b64 {
-				resp.Diagnostics.AddAttributeError(path.Root("skill").AtListIndex(i).AtName("executable"), "Invalid skill",
-					fmt.Sprintf("executable names %s, which is in neither files nor files_base64.", p))
-			}
-		}
-	}
-	// An absent single nested block holds its attributes null, so the
-	// schema cannot mark to required; the email block requires it here.
-	var email types.Object
-	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("notify").AtName("email"), &email)...)
-	if !email.IsNull() && !email.IsUnknown() {
-		if to, ok := email.Attributes()["to"]; ok && to.IsNull() {
-			resp.Diagnostics.AddAttributeError(path.Root("notify").AtName("email").AtName("to"), "Missing notify.email.to",
-				"An email block lists the org members Tex emails in to.")
-		}
-	}
-	var slack types.Object
-	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("notify").AtName("slack"), &slack)...)
-	if !slack.IsNull() && !slack.IsUnknown() {
-		if channel, ok := slack.Attributes()["channel"]; ok && channel.IsNull() {
-			resp.Diagnostics.AddAttributeError(path.Root("notify").AtName("slack").AtName("channel"), "Missing notify.slack.channel",
-				"A slack block names the channel's id in channel.")
-		}
-	}
+	checkSkills(ctx, req.Config, &resp.Diagnostics)
+	checkNotify(ctx, req.Config, &resp.Diagnostics)
 }
 
 func (r *agentResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
@@ -501,7 +418,10 @@ func (r *agentResource) put(ctx context.Context, m agentModel, creates bool, sta
 	m.Version = types.Int64Value(a.Version)
 	m.Harness = types.StringValue(a.Spec.Harness)
 	if m.AlsoReads.IsUnknown() {
-		m.AlsoReads = alsoReadsSet(a.Spec.AlsoReads)
+		m.AlsoReads = namesSet(a.Spec.AlsoReads)
+	}
+	if m.LeavesOut.IsUnknown() {
+		m.LeavesOut = namesSet(a.Spec.LeavesOut)
 	}
 	if m.Project.IsNull() || m.Project.IsUnknown() {
 		m.Project = projectOf(a.Spec)
@@ -703,6 +623,25 @@ func (v notEmpty) MarkdownDescription(ctx context.Context) string { return v.Des
 func (notEmpty) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
 	if !req.ConfigValue.IsNull() && !req.ConfigValue.IsUnknown() && req.ConfigValue.ValueString() == "" {
 		resp.Diagnostics.AddAttributeError(req.Path, "Empty value", "This is empty. Leave it out, or set it to null, for none.")
+	}
+}
+
+// oneOfSettings checks that leaves_out names what a project gives its agents.
+type oneOfSettings struct{}
+
+func (oneOfSettings) Description(context.Context) string {
+	return "each is one of " + strings.Join(tex.SharedSettingNames, ", ")
+}
+
+func (v oneOfSettings) MarkdownDescription(ctx context.Context) string { return v.Description(ctx) }
+
+func (oneOfSettings) ValidateSet(_ context.Context, req validator.SetRequest, resp *validator.SetResponse) {
+	for _, e := range req.ConfigValue.Elements() {
+		s, ok := e.(types.String)
+		if ok && !s.IsNull() && !s.IsUnknown() && !slices.Contains(tex.SharedSettingNames, s.ValueString()) {
+			resp.Diagnostics.AddAttributeError(req.Path, "Invalid value",
+				fmt.Sprintf("%q is not one of %s.", s.ValueString(), strings.Join(tex.SharedSettingNames, ", ")))
+		}
 	}
 }
 

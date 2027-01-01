@@ -34,7 +34,7 @@ func (f *fakeGlen) named(spec tex.AgentSpec) tex.AgentSpec {
 func (f *fakeGlen) getProject(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if f.access != nil && f.liveProject(id) {
-		has := map[string]any{"id": id, "name": f.projects[id]}
+		has := f.projectOf(id)
 		for key, kind := range map[string]string{"knowledge_bases": tex.KindKnowledgeBase, "tools": tex.KindTool, "sources": tex.KindSource, "slack_channels": tex.KindSlackChannel} {
 			its := []string{}
 			for g := range f.access.projects {
@@ -50,10 +50,9 @@ func (f *fakeGlen) getProject(w http.ResponseWriter, r *http.Request) {
 		answer(w, has)
 		return
 	}
-	name, ok := f.projects[id]
-	if !ok || f.captainsOff {
+	if _, ok := f.projects[id]; !ok && id != tex.General || f.captainsOff {
 		fail(w, http.StatusNotFound, "no project "+id)
 		return
 	}
-	answer(w, tex.Project{ID: id, Name: name})
+	answer(w, f.projectOf(id))
 }

@@ -10,6 +10,7 @@
     "harness",
     "instructions",
     "knowledge_base",
+    "leaves_out[]",
     "model",
     "notify.email.on[]",
     "notify.email.to[]",

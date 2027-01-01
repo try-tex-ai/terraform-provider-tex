@@ -22,6 +22,10 @@ type AgentSpec struct {
 	// AlsoReads are the knowledge bases the agent only reads. Nil leaves
 	// them out, and Tex keeps the ones it has; empty is none.
 	AlsoReads *[]string `json:"also_reads,omitempty"`
+	// LeavesOut are the settings of its project the agent does without: see
+	// SharedSettings. Nil leaves them out, and Tex keeps what it has; empty
+	// is none.
+	LeavesOut *[]string `json:"leaves_out,omitempty"`
 	// AllowedMessageSenders are the roles whose members may message the
 	// agent, allowing its held calls among those messages, besides its
 	// admins. Left out when none, as Tex writes it.
@@ -213,25 +217,35 @@ func (s AgentSpec) Normalized() AgentSpec {
 		s.Notify = nil
 	}
 	if s.Notify != nil {
-		n := Notify{}
-		if s.Notify.Slack != nil {
-			sl := *s.Notify.Slack
-			if len(sl.On) == 0 {
-				sl.On = nil
-			}
-			if len(sl.PostTo) == 0 {
-				sl.PostTo = nil
-			}
-			n.Slack = &sl
-		}
-		if s.Notify.Email != nil {
-			e := *s.Notify.Email
-			e.To, e.On = orEmpty(e.To), orEmpty(e.On)
-			n.Email = &e
-		}
+		n := s.Notify.normalized()
 		s.Notify = &n
 	}
 	return s
+}
+
+func (n Notify) normalized() Notify {
+	out := Notify{}
+	if n.Slack != nil {
+		sl := *n.Slack
+		if len(sl.On) == 0 {
+			sl.On = nil
+		}
+		if len(sl.PostTo) == 0 {
+			sl.PostTo = nil
+		}
+		out.Slack = &sl
+	}
+	if n.Email != nil {
+		e := *n.Email
+		e.To, e.On = orEmpty(e.To), orEmpty(e.On)
+		out.Email = &e
+	}
+	return out
+}
+
+// Equal is whether n and o say the same, however an address is written.
+func (n Notify) Equal(o Notify) bool {
+	return reflect.DeepEqual(n.normalized().foldedAddresses(), o.normalized().foldedAddresses())
 }
 
 // Equal is whether s and o say the same agent. Tex matches
@@ -242,16 +256,23 @@ func (s AgentSpec) Equal(o AgentSpec) bool {
 }
 
 func (s AgentSpec) foldedAddresses() AgentSpec {
-	if s.Notify == nil || s.Notify.Email == nil {
-		return s
+	if s.Notify != nil {
+		n := s.Notify.foldedAddresses()
+		s.Notify = &n
 	}
-	e := *s.Notify.Email
-	e.To = make([]string, len(s.Notify.Email.To))
-	for i, to := range s.Notify.Email.To {
+	return s
+}
+
+func (n Notify) foldedAddresses() Notify {
+	if n.Email == nil {
+		return n
+	}
+	e := *n.Email
+	e.To = make([]string, len(n.Email.To))
+	for i, to := range n.Email.To {
 		e.To[i] = strings.ToLower(to)
 	}
-	s.Notify = &Notify{Email: &e, Slack: s.Notify.Slack}
-	return s
+	return Notify{Email: &e, Slack: n.Slack}
 }
 
 func orEmpty[T any](xs []T) []T {
