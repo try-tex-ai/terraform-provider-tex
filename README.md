@@ -10,8 +10,9 @@ on a tool's function a `tex_tool_policy`, the org's model keys
 `tex_model_key`, whether OpenRouter's hosts may keep its data
 `tex_openrouter_kept_data`, its webhooks' secrets `tex_github_webhook_secret`,
 `tex_stripe_webhook_secret` and `tex_signed_webhook_secret`, its
-auto refill `tex_auto_refill`, and the GitHub repositories a project uses
-`tex_project_repositories`.
+auto refill `tex_auto_refill`, the GitHub repositories a project uses
+`tex_project_repositories`, and each other thing a project or a role is given
+`tex_project_knowledge_base`, `tex_role_tool` and the like.
 `terraform plan` shows what would change, and `terraform apply` changes
 it through Tex's admin API.
 
@@ -32,7 +33,7 @@ terraform {
   required_providers {
     tex = {
       source  = "try-tex-ai/tex"
-      version = "~> 0.8"
+      version = "~> 0.9"
     }
   }
 }
@@ -474,28 +475,28 @@ is imported by email: `terraform import tex_member.ana ana@example.com`.
 
 ## Define a role and who may message an agent
 
-A role is a named group of the org's members, and grants nothing by
-itself. An agent's `allowed_message_senders` names the roles whose
-members may message it: start it, reply to it, answer its questions,
-allow or deny its held tool calls and stop it. Its admins always may.
-Everyone else in the org may still read its sessions. Tex mails those
-members when the agent waits on them, and sends each of them the daily
-digest of its asks. Unset, every member may message the agent, only its
-admins allow its held calls, and the admins are the ones told.
+A role is a named group of the org's members. It opens what it is given:
+projects, and the tools, feeds, sources of events and Slack channels their
+agents use. Whoever has a project may message its agents: start one, reply to
+it, answer its questions and stop it. An admin says in the console, on the
+project's page, which roles have it. General and a new project start with
+`member`, which is everyone.
 
 ```hcl
 resource "tex_role" "security" {
   name        = "security"
-  description = "Allows containment."
+  description = "Runs the alert agents."
   members     = [tex_member.ana.email]
 }
 
-resource "tex_agent" "alert_triage" {
-  name                    = "alert-triage"
-  allowed_message_senders = [tex_role.security.name]
-  # instructions, model, triggers, tools, as above
+resource "tex_role_tool" "siem" {
+  role = tex_role.security.name
+  tool = tex_tool.siem.name
 }
 ```
+
+See [Give a project what its agents use](#give-a-project-what-its-agents-use)
+for the rest.
 
 | Attribute | Notes |
 |---|---|
@@ -503,8 +504,10 @@ resource "tex_agent" "alert_triage" {
 | `description` | Optional, up to 300 characters. What the role is for. |
 | `members` | Optional set of emails, exactly who holds the role. Each must already be a member of the org: an invitation, as a new `tex_member` is, holds no role until it is accepted, so apply again once the person joins. Unset, Terraform leaves who holds the role to the console. |
 
-On `tex_agent`, `allowed_message_senders` is an optional list of role
-names; `member` names everyone in the org. An entry `agent:<name>` names
+On `tex_agent`, `allowed_message_senders` is an optional list. Unset, everyone
+who has the agent's project may message it, and no agent may; `member` says the
+same of people. Tex refuses a role an agent did not already name: give the
+project to the role. An entry `agent:<name>` names
 another agent, which may give this one work: it adds tasks to this
 agent's queue with Tex's `add_tasks` tool. Once the list names anyone,
 only those named and the admins may message the agent, so name `member`
@@ -520,9 +523,8 @@ resource "tex_agent" "fixer" {
 }
 ```
 
-Tex refuses an agent naming a role the org
-does not have, and refuses to delete a role while an agent names it, so
-`terraform destroy` deletes the agents first. Tex keeps every change to
+Tex refuses to delete a role while an agent still names it, or while it has
+something given in the console, such as a project. Tex keeps every change to
 a role, who made it and when. A role is imported by name:
 `terraform import tex_role.security security`.
 
@@ -619,6 +621,98 @@ Declare one resource for a project. Destroying it leaves the project with no
 repositories. `terraform import tex_project_repositories.security Security`
 brings in what a project uses. GitHub shares commits among a repository and its
 forks, so agents that read one may be able to read the others.
+
+## Give a project what its agents use
+
+An agent uses only what its project has: its knowledge bases, its tools, and
+the feeds, webhooks, mail and Slack channels that start it or that it posts to.
+Tex refuses an agent whose project lacks one. Each resource here gives one
+thing, so it works for General, which every org starts with, and leaves alone
+what the console gave.
+
+```hcl
+resource "tex_knowledge_base" "runbooks" {
+  name        = "runbooks"
+  description = "How we run our services."
+
+  curator {
+    model          = "claude-sonnet-5-5"
+    tokens_per_day = 500000
+  }
+}
+
+resource "tex_project_knowledge_base" "runbooks" {
+  project        = "general"
+  knowledge_base = tex_knowledge_base.runbooks.name
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+resource "tex_agent" "on_call" {
+  name           = "on-call"
+  model          = "claude-opus-5-5"
+  instructions   = "Look into the page."
+  knowledge_base = tex_project_knowledge_base.runbooks.knowledge_base
+}
+```
+
+The agent names the gift, not the knowledge base, so one apply makes all three
+in order and needs no `depends_on`. `create_before_destroy` is for later: when
+the gift names another knowledge base, or this one is renamed, the agent moves
+to the new one before the old one goes. Without it that apply is refused.
+
+A new knowledge base is open to everyone in the org. A tool, a feed, a source
+of events or a Slack channel starts with admins alone, and a project can be
+given one only once a role that has the project has it. Name each from the last:
+
+```hcl
+resource "tex_role_tool" "tickets" {
+  role = "member" # everyone in the org, or a tex_role
+  tool = tex_tool.tickets.name
+}
+
+resource "tex_project_tool" "tickets" {
+  project = "general"
+  tool    = tex_role_tool.tickets.tool
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+resource "tex_agent" "triage" {
+  # ...
+  tools {
+    mcp = [{ server = tex_project_tool.tickets.tool }]
+  }
+}
+```
+
+General has every tool from the start, so there `tex_project_tool` changes
+nothing and a destroy leaves the tool, with a warning. A new tool still needs
+its `tex_role_tool` there: until a role that has General has the tool, an agent
+is saved with it, with a warning, and its runs cannot use it.
+
+| To a project | To a role | Gives |
+|---|---|---|
+| `tex_project_knowledge_base` | | `knowledge_base` |
+| `tex_project_tool` | `tex_role_tool` | `tool` |
+| `tex_project_feed` | `tex_role_feed` | `feed` |
+| `tex_project_source` | `tex_role_source` | `source`: `github`, `stripe`, `hook` for the signed webhook, or `mail` |
+| `tex_project_slack_channel` | `tex_role_slack_channel` | `channel`, by its id |
+
+Each takes `project`, by name or id, or `role`. Something Tex or the console
+gave shows no change until a file names it, and naming it changes nothing in
+Tex. Import one as `<project>/<thing>` or `<role>/<thing>`, such as
+`terraform import tex_project_tool.tickets general/tickets`.
+
+Destroying one takes the thing away, also when Tex or the console had given it.
+Tex refuses to take a thing from a project while an agent there uses it, and
+names the agent. One apply may take it out of the agent and remove the gift:
+the provider waits up to 20 seconds for the agent to change. These resources
+need the org's project access, and a token that is an admin's.
 
 ## Set the GitHub webhook secret
 
