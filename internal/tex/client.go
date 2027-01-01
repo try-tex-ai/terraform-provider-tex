@@ -71,6 +71,35 @@ func (c *Client) PutAgent(ctx context.Context, spec AgentSpec) (Agent, error) {
 	return a, err
 }
 
+// Listed is an agent as the list of them has it, its project by id.
+type Listed struct {
+	ID      string `json:"id"`
+	Agent   string `json:"agent"`
+	Project string `json:"project"`
+}
+
+func (c *Client) Agents(ctx context.Context) ([]Listed, error) {
+	var all []Listed
+	err := c.do(ctx, http.MethodGet, "/v1/agents", nil, &all)
+	for i, a := range all {
+		if a.ID == "" { // Tex says an id only where it is not the name.
+			all[i].ID = a.Agent
+		}
+		if a.Project == "" { // An org with no other project
+			all[i].Project = General
+		}
+	}
+	return all, err
+}
+
+// PutAgentAt saves spec as the agent whose id is id.
+func (c *Client) PutAgentAt(ctx context.Context, id string, spec AgentSpec) (Agent, error) {
+	var a Agent
+	spec.Agent = id
+	err := c.do(ctx, http.MethodPut, "/v1/agents/"+url.PathEscape(id), spec.Normalized(), &a)
+	return a, err
+}
+
 func (c *Client) DeleteAgent(ctx context.Context, name string) error {
 	return c.do(ctx, http.MethodDelete, "/v1/agents/"+url.PathEscape(name), nil, nil)
 }

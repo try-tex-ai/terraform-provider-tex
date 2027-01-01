@@ -49,9 +49,13 @@ func (f *fakeGlen) putPolicy(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if body.Agent != nil {
+		id := f.meant(*body.Agent)
+		body.Agent = &id
+	}
 	key := policyKey{server, tool, deref(body.Agent)}
 	if body.Agent != nil && body.Policy != nil && !own && !f.agentUses(*body.Agent, server) {
-		fail(w, http.StatusBadRequest, "agent "+*body.Agent+" does not use the tool "+server)
+		fail(w, http.StatusBadRequest, "agent "+lastPart(*body.Agent)+" does not use the tool "+server)
 		return
 	}
 	switch {

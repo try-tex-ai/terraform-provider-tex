@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -45,10 +46,16 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 	resp.Schema = schema.Schema{
 		Description: "A Tex agent. Every apply that changes it is a new version in Tex.",
 		Attributes: map[string]schema.Attribute{
+			"id": schema.StringAttribute{
+				Description:   "What names this agent and no other in the org, for a resource such as tex_tool_policy: its project's id, a full stop and its name, or its name alone for one made before Tex named agents inside their project.",
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
 			"name": schema.StringAttribute{
-				Description:   "The agent's name, kebab-case. Changing it replaces the agent.",
+				Description:   "The agent's name, kebab-case, with no project in it: two projects may each have an agent of one name. Changing it replaces the agent.",
 				Required:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				Validators:    []validator.String{nameAlone{}},
 			},
 			"instructions": schema.StringAttribute{
 				Description: "The instructions text, usually file(\"...\").",
@@ -348,7 +355,28 @@ func (r *agentResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanR
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	warnings, err := r.client.ValidateAgent(ctx, r.withToolsGlenHas(ctx, m.spec()))
+	spec := r.withToolsGlenHas(ctx, m.spec())
+	var was agentModel
+	if !req.State.Raw.IsNull() {
+		resp.Diagnostics.Append(req.State.Get(ctx, &was)...)
+	}
+	if was.ID.ValueString() != "" && was.Name.Equal(m.Name) {
+		spec.Agent = was.ID.ValueString()
+	} else if id, err := agentID(ctx, r.client, m.Project.ValueString(), spec.Agent); err != nil {
+		resp.Diagnostics.AddError("Looking for agent "+m.Name.ValueString(), glenMessage(err))
+		return
+	} else if id != "" { // Tex itself says that there is no such project
+		spec.Agent = id
+	}
+	warnings, err := r.client.ValidateAgent(ctx, spec)
+	if namesAlone(err) {
+		// Apply says whether another agent has the name.
+		if _, taken := r.client.GetAgent(ctx, m.Name.ValueString()); taken == nil {
+			return
+		}
+		spec.Agent = m.Name.ValueString()
+		warnings, err = r.client.ValidateAgent(ctx, spec)
+	}
 	if err != nil {
 		resp.Diagnostics.AddError("Tex refused agent "+m.Name.ValueString(), glenMessage(err))
 	}
@@ -393,16 +421,26 @@ func (r *agentResource) Create(ctx context.Context, req resource.CreateRequest, 
 	if resp.Diagnostics.HasError() || !requireClient(r.client, &resp.Diagnostics) {
 		return
 	}
-	name := m.Name.ValueString()
-	if _, err := r.client.GetAgent(ctx, name); err == nil {
-		resp.Diagnostics.AddError("Agent already exists",
-			fmt.Sprintf("Tex already has an agent named %q. Import it with `terraform import <address> %s` to manage it here.", name, name))
-		return
-	} else if !tex.IsNotFound(err) {
-		resp.Diagnostics.AddError("Reading agent "+name, glenMessage(err))
+	name, project := m.Name.ValueString(), m.Project.ValueString()
+	// A name that was not known at plan.
+	if why := projectInName(name); why != "" {
+		resp.Diagnostics.AddAttributeError(path.Root("name"), "The project goes in project", why)
 		return
 	}
-	r.put(ctx, m, &resp.State, &resp.Diagnostics)
+	id, err := agentID(ctx, r.client, project, name)
+	if err != nil {
+		resp.Diagnostics.AddError("Looking for agent "+name, glenMessage(err))
+		return
+	}
+	if id == "" {
+		resp.Diagnostics.AddAttributeError(path.Root("project"), "No such project", fmt.Sprintf("the org has no project %q", project))
+		return
+	}
+	if !r.free(ctx, id, name, &resp.Diagnostics) {
+		return
+	}
+	m.ID = types.StringValue(id)
+	r.put(ctx, m, true, &resp.State, &resp.Diagnostics)
 }
 
 func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -411,11 +449,51 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	if resp.Diagnostics.HasError() || !requireClient(r.client, &resp.Diagnostics) {
 		return
 	}
-	r.put(ctx, m, &resp.State, &resp.Diagnostics)
+	if m.ID.ValueString() == "" {
+		var was agentModel
+		resp.Diagnostics.Append(req.State.Get(ctx, &was)...)
+		id, err := stateID(ctx, r.client, was.ID, was.Project, was.Name)
+		if err != nil {
+			resp.Diagnostics.AddError("Looking for agent "+m.Name.ValueString(), glenMessage(err))
+			return
+		}
+		m.ID = types.StringValue(id)
+	}
+	there, err := liveAgent(ctx, r.client, m.ID.ValueString())
+	if err == nil && !there {
+		err = errors.New("it was deleted since the plan. Plan again, and Terraform makes it anew")
+	}
+	if err != nil {
+		resp.Diagnostics.AddError("Looking for agent "+m.Name.ValueString(), glenMessage(err))
+		return
+	}
+	r.put(ctx, m, false, &resp.State, &resp.Diagnostics)
 }
 
-func (r *agentResource) put(ctx context.Context, m agentModel, state *tfsdk.State, diags *diag.Diagnostics) {
-	a, err := r.client.PutAgent(ctx, m.spec())
+// free says whether no agent has this id, and adds why not.
+func (r *agentResource) free(ctx context.Context, id, name string, diags *diag.Diagnostics) bool {
+	_, err := r.client.GetAgent(ctx, id)
+	if tex.IsNotFound(err) {
+		return true
+	}
+	if err != nil {
+		diags.AddError("Reading agent "+name, glenMessage(err))
+		return false
+	}
+	diags.AddError("Agent already exists",
+		fmt.Sprintf("Tex already has an agent named %q. Import it with `terraform import <address> %s` to manage it here.", name, id))
+	return false
+}
+
+func (r *agentResource) put(ctx context.Context, m agentModel, creates bool, state *tfsdk.State, diags *diag.Diagnostics) {
+	a, err := r.client.PutAgentAt(ctx, m.ID.ValueString(), m.spec())
+	if name := m.Name.ValueString(); creates && namesAlone(err) {
+		if !r.free(ctx, name, name, diags) {
+			return
+		}
+		m.ID = m.Name
+		a, err = r.client.PutAgentAt(ctx, name, m.spec())
+	}
 	if err != nil {
 		diags.AddError("Writing agent "+m.Name.ValueString(), glenMessage(err))
 		return
@@ -444,7 +522,21 @@ func (r *agentResource) Read(ctx context.Context, req resource.ReadRequest, resp
 	if resp.Diagnostics.HasError() || !requireClient(r.client, &resp.Diagnostics) {
 		return
 	}
-	a, err := r.client.GetAgent(ctx, m.Name.ValueString())
+	id, err := stateID(ctx, r.client, m.ID, m.Project, m.Name)
+	if err != nil {
+		resp.Diagnostics.AddError("Looking for agent "+m.Name.ValueString(), glenMessage(err))
+		return
+	}
+	there, err := liveAgent(ctx, r.client, id)
+	if err != nil {
+		resp.Diagnostics.AddError("Looking for agent "+m.Name.ValueString(), glenMessage(err))
+		return
+	}
+	if !there {
+		resp.State.RemoveResource(ctx)
+		return
+	}
+	a, err := r.client.GetAgent(ctx, id)
 	if tex.IsNotFound(err) {
 		resp.State.RemoveResource(ctx)
 		return
@@ -459,6 +551,7 @@ func (r *agentResource) Read(ctx context.Context, req resource.ReadRequest, resp
 		resp.Diagnostics.AddError("Reading the project of agent "+m.Name.ValueString(), glenMessage(err))
 		return
 	}
+	now.ID = types.StringValue(id)
 	resp.Diagnostics.Append(resp.State.Set(ctx, now)...)
 }
 
@@ -496,18 +589,38 @@ func (r *agentResource) project(ctx context.Context, was types.String, spec tex.
 }
 
 func (r *agentResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	var name types.String
+	var name, id, project types.String
 	resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("name"), &name)...)
+	resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("id"), &id)...)
+	resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("project"), &project)...)
 	if resp.Diagnostics.HasError() || !requireClient(r.client, &resp.Diagnostics) {
 		return
 	}
-	if err := r.client.DeleteAgent(ctx, name.ValueString()); err != nil && !tex.IsNotFound(err) {
+	at, err := stateID(ctx, r.client, id, project, name)
+	if err != nil {
+		resp.Diagnostics.AddError("Looking for agent "+name.ValueString(), glenMessage(err))
+		return
+	}
+	there, err := liveAgent(ctx, r.client, at)
+	if err == nil && there {
+		err = r.client.DeleteAgent(ctx, at)
+	}
+	if err != nil && !tex.IsNotFound(err) {
 		resp.Diagnostics.AddError("Deleting agent "+name.ValueString(), glenMessage(err))
 	}
 }
 
+// ImportState takes an agent's id, its project and name as project/name, or
+// for one of General's its name.
 func (r *agentResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("name"), req, resp)
+	id, err := meantID(ctx, r.client, req.ID)
+	if err != nil {
+		resp.Diagnostics.AddError("Looking for agent "+req.ID, glenMessage(err))
+		return
+	}
+	name := id[strings.LastIndex(id, ".")+1:]
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("name"), name)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), id)...)
 }
 
 // namesSome checks that a set is left out or names something.

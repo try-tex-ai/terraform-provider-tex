@@ -216,7 +216,7 @@ func startGlen(t *testing.T, bin, server, adminKey string) string {
 	// one machine. Tex then exits with "Address already in use", and is
 	// started again on other ports.
 	for attempt := 1; ; attempt++ {
-		url, taken := serveGlen(t, bin, env(app, "GLEN_DATABASE_SET_ROLE=glen_app", "GLEN_BOOTSTRAP_ADMIN_TOKEN="+adminKey, "GLEN_BOOTSTRAP_ADMIN_ENABLED=true"), adminKey)
+		url, taken := serveGlen(t, bin, env(app, "GLEN_DATABASE_SET_ROLE=glen_app", "GLEN_BOOTSTRAP_ADMIN_TOKEN="+adminKey, "GLEN_BOOTSTRAP_ADMIN_ENABLED=true", "TEX_AGENTS_NAMED_INSIDE=true"), adminKey)
 		if !taken {
 			owners.Store(url, owner)
 			vaults.Store(url, vault)

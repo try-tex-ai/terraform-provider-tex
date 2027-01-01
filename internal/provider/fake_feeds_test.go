@@ -115,7 +115,7 @@ func (f *fakeGlen) deleteFeed(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, t := range a.spec.Trigger {
 			if t.Feed != nil && *t.Feed == name {
-				naming = append(naming, agent)
+				naming = append(naming, lastPart(agent))
 			}
 		}
 	}

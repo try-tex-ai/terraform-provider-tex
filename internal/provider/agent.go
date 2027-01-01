@@ -9,6 +9,7 @@ import (
 )
 
 type agentModel struct {
+	ID                    types.String   `tfsdk:"id"`
 	Name                  types.String   `tfsdk:"name"`
 	Instructions          types.String   `tfsdk:"instructions"`
 	Model                 types.String   `tfsdk:"model"`
@@ -314,7 +315,9 @@ func (m agentModel) refreshed(a tex.Agent) agentModel {
 		m.AlsoReads = alsoReadsSet(a.Spec.AlsoReads)
 		return m
 	}
-	return canonicalModel(a)
+	now := canonicalModel(a)
+	now.ID = m.ID
+	return now
 }
 
 func orEmpty(xs []string) []string {

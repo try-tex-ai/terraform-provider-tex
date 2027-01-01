@@ -118,6 +118,7 @@ resource "tex_agent" "alert_triage" {
 | `project` | Optional. The project the agent is in, by its name in Tex or its id. Unset, a new agent is in General, and the attribute holds the project the agent is in, or nothing for General. An agent stays in the project it was made in: Tex refuses a plan that names another. Agents give each other work only within a project. Tex refuses the apply if the org has no such project, or if the project does not have a tool or a knowledge base the agent uses. |
 | `skill` | Repeated block. A skill the agent's sessions can load: `name`, the skill's dir name; `files`, its text files by path, `SKILL.md` among them; `files_base64`, its other files; and `executable`, the paths a session may run directly. See [Give an agent skills](#give-an-agent-skills). |
 | `version` | Computed. The agent's version in Tex. |
+| `id` | Computed. What names this agent and no other in the org, for a resource such as `tex_tool_policy`: its project's id, a full stop and its name, or its name alone for one made before Tex named agents inside their project. |
 
 `terraform plan` asks Tex to check each changed agent, so plan fails on
 an agent Tex would refuse at apply, with Tex's message. A value that is
@@ -128,10 +129,21 @@ Each refresh reads the agent back from Tex. An agent changed some other
 way shows as a change in the next plan, and an agent deleted in Tex shows
 as one to create.
 
-To manage an agent that already exists in Tex, import it by name:
+Two projects may each have an agent of one name. Write the name alone in `name`
+and the project in `project`: a `name` that holds a project, such as
+`security/alert-triage`, is refused.
+
+**If 0.9 or earlier applied a `name` that held a project,** its state may now hold
+General's agent of that name, and taking the block out would delete that agent.
+Before you apply with this version, take the block's agent out of the state with
+`terraform state rm`, write its `name` and `project` apart, and import it as below.
+
+To manage an agent that already exists in Tex, import it by its name in
+General, by its project and name, or by its `id`:
 
 ```sh
 terraform import tex_agent.alert_triage alert-triage
+terraform import tex_agent.alert_triage Security/alert-triage
 ```
 
 Creating an agent whose name Tex already has fails and asks you to import
@@ -584,15 +596,16 @@ resource "tex_tool_policy" "close_ticket" {
 |---|---|
 | `tool` | Required: the tool's name. Changing it replaces the policy. |
 | `function` | Required: the function's name, as the tool lists it. Changing it replaces the policy. |
-| `agent` | The one agent the policy is for, usually `tex_agent.<name>.name`, which must use the tool (except Tex's own `tex`/`add_tasks`): such as `auto` for an agent whose calls a person always allowed. Unset, every agent. An agent's own `tools.mcp` policies still hold back over it. Changing it replaces the policy. |
+| `agent` | The one agent the policy is for, usually `tex_agent.<name>.id`: an agent's name alone is General's. It must use the tool, except Tex's own `tex`/`add_tasks`. Such as `auto` for an agent whose calls a person always allowed. Unset, every agent. An agent's own `tools.mcp` policies still hold back over it. Changing it replaces the policy. |
 | `policy` | Required: `auto`, `approve` or `never`. Tex refuses `approve` or `never` while a CLI tool of the same service sends every request with its credential. |
+| `agent_id` | Computed: the id of that agent, or nothing for every agent. |
 | `set_by` | Computed: who set the policy Tex holds, after the last apply or refresh. |
 
 A policy changed on the tool's page shows in the next plan. Destroying the
 resource puts the function back on its tool's default, or an agent's on
 the org's. `terraform import tex_tool_policy.close_ticket
 tickets/close_ticket` brings in a policy set in the console, and
-`tickets/close_ticket@<agent>` one agent's.
+`tickets/close_ticket@<agent>` one agent's, by its `id`.
 
 ## Give a project GitHub repositories
 

@@ -49,7 +49,7 @@ resource "tex_agent" "alert_triage" {
 
 - `instructions` (String) The instructions text, usually file("...").
 - `model` (String) The model the agent runs on.
-- `name` (String) The agent's name, kebab-case. Changing it replaces the agent.
+- `name` (String) The agent's name, kebab-case, with no project in it: two projects may each have an agent of one name. Changing it replaces the agent.
 
 ### Optional
 
@@ -68,6 +68,7 @@ resource "tex_agent" "alert_triage" {
 
 ### Read-Only
 
+- `id` (String) What names this agent and no other in the org, for a resource such as tex_tool_policy: its project's id, a full stop and its name, or its name alone for one made before Tex named agents inside their project.
 - `version` (Number) The agent's version in Tex after the last apply or refresh.
 
 <a id="nestedblock--budget"></a>
@@ -194,6 +195,8 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
-# An agent is imported by its name.
+# An agent of General is imported by its name, and one of another project by
+# its project and name, or by its id.
 terraform import tex_agent.alert_triage alert-triage
+terraform import tex_agent.alert_triage Security/alert-triage
 ```

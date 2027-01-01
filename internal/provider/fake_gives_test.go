@@ -98,7 +98,7 @@ func (f *fakeGlen) take(w http.ResponseWriter, r *http.Request) {
 	}
 	for name, a := range f.agents {
 		if !a.deleted && a.spec.Project == g.to && slices.Contains(uses(a.spec), gift{kind: g.kind, thing: g.thing}) {
-			fail(w, http.StatusConflict, fmt.Sprintf("agents of this project use a %s it would not have: %s uses %s", g.kind, name, g.thing))
+			fail(w, http.StatusConflict, fmt.Sprintf("agents of this project use a %s it would not have: %s uses %s", g.kind, lastPart(name), g.thing))
 			return
 		}
 	}

@@ -36,10 +36,11 @@ resource "tex_tool_policy" "close_ticket" {
 
 ### Optional
 
-- `agent` (String) The one agent the policy is for, usually `tex_agent.<name>.name`, which must use the tool, except Tex's own tex/add_tasks; such as auto for the agent whose calls a person always allowed. Unset, every agent. An agent's own tools.mcp policies still hold back over it. Changing it replaces the policy.
+- `agent` (String) The one agent the policy is for, usually `tex_agent.<name>.id`: an agent's name alone is General's. It must use the tool, except Tex's own tex/add_tasks. Such as auto for the agent whose calls a person always allowed. Unset, every agent. An agent's own tools.mcp policies still hold back over it. Changing it replaces the policy.
 
 ### Read-Only
 
+- `agent_id` (String) The id of the one agent the policy is for, or nothing for every agent.
 - `set_by` (String) Who set the policy Tex holds, after the last apply or refresh.
 
 ## Import

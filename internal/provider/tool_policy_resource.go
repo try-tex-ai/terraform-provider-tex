@@ -22,6 +22,7 @@ type toolPolicyModel struct {
 	Tool     types.String `tfsdk:"tool"`
 	Function types.String `tfsdk:"function"`
 	Agent    types.String `tfsdk:"agent"`
+	AgentID  types.String `tfsdk:"agent_id"`
 	Policy   types.String `tfsdk:"policy"`
 	SetBy    types.String `tfsdk:"set_by"`
 }
@@ -57,9 +58,14 @@ func (r *toolPolicyResource) Schema(_ context.Context, _ resource.SchemaRequest,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"agent": schema.StringAttribute{
-				Description:   "The one agent the policy is for, usually `tex_agent.<name>.name`, which must use the tool, except Tex's own tex/add_tasks; such as auto for the agent whose calls a person always allowed. Unset, every agent. An agent's own tools.mcp policies still hold back over it. Changing it replaces the policy.",
+				Description:   "The one agent the policy is for, usually `tex_agent.<name>.id`: an agent's name alone is General's. It must use the tool, except Tex's own tex/add_tasks. Such as auto for the agent whose calls a person always allowed. Unset, every agent. An agent's own tools.mcp policies still hold back over it. Changing it replaces the policy.",
 				Optional:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+			},
+			"agent_id": schema.StringAttribute{
+				Description:   "The id of the one agent the policy is for, or nothing for every agent.",
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"policy": schema.StringAttribute{
 				Description: "auto, approve or never.",
@@ -96,8 +102,9 @@ func (r *toolPolicyResource) shown(ctx context.Context, m *toolPolicyModel, diag
 		diags.AddError("Reading the org's tool policies", glenMessage(err))
 		return false
 	}
+	at := m.AgentID.ValueString()
 	for _, p := range policies {
-		if p.Server == m.Tool.ValueString() && p.Tool == m.Function.ValueString() && sameAgent(p.Agent, m.Agent) {
+		if p.Server == m.Tool.ValueString() && p.Tool == m.Function.ValueString() && sameAgent(p.Agent, at) {
 			m.Policy, m.SetBy = types.StringValue(p.Policy), types.StringValue(p.SetBy)
 			return true
 		}
@@ -105,13 +112,51 @@ func (r *toolPolicyResource) shown(ctx context.Context, m *toolPolicyModel, diag
 	return false
 }
 
-// sameAgent says whether a policy Tex lists is for the agent m names, or
-// for every agent when m names none.
-func sameAgent(listed *string, m types.String) bool {
-	if listed == nil || m.IsNull() {
-		return listed == nil && m.IsNull()
+// sameAgent says whether a policy Tex lists is for the agent whose id is at, or
+// for every agent when at is "".
+func sameAgent(listed *string, at string) bool {
+	if listed == nil {
+		return at == ""
 	}
-	return *listed == m.ValueString()
+	return *listed == at
+}
+
+// resolve fills in the id of the agent m names, when m does not have it yet.
+// Tex lists a policy by that id.
+func (r *toolPolicyResource) resolve(ctx context.Context, m *toolPolicyModel, diags *diag.Diagnostics) bool {
+	if m.AgentID.ValueString() != "" {
+		return true
+	}
+	m.AgentID = types.StringNull()
+	if m.Agent.IsNull() {
+		return true
+	}
+	// An agent's own id comes first: one from before Tex named agents inside their
+	// project has its name alone, wherever it is.
+	id := m.Agent.ValueString()
+	there, err := liveAgent(ctx, r.client, id)
+	if err == nil && !there {
+		id, err = meantID(ctx, r.client, id)
+	}
+	if err != nil {
+		diags.AddError("Looking for agent "+m.Agent.ValueString(), glenMessage(err))
+		return false
+	}
+	m.AgentID = types.StringValue(id)
+	return true
+}
+
+// agentGone says whether m is for one agent that is not there. Its policies
+// went with it, and Tex could take its id for General's agent of that name.
+func (r *toolPolicyResource) agentGone(ctx context.Context, m toolPolicyModel, diags *diag.Diagnostics) bool {
+	if m.AgentID.IsNull() {
+		return false
+	}
+	there, err := liveAgent(ctx, r.client, m.AgentID.ValueString())
+	if err != nil {
+		diags.AddError("Looking for agent "+m.Agent.ValueString(), glenMessage(err))
+	}
+	return !there
 }
 
 func (r *toolPolicyResource) write(ctx context.Context, m toolPolicyModel, set func(any) diag.Diagnostics, diags *diag.Diagnostics) {
@@ -119,7 +164,16 @@ func (r *toolPolicyResource) write(ctx context.Context, m toolPolicyModel, set f
 		return
 	}
 	tool, function, policy := m.Tool.ValueString(), m.Function.ValueString(), m.Policy.ValueString()
-	if err := r.client.PutToolPolicy(ctx, tool, function, m.Agent.ValueStringPointer(), &policy); err != nil {
+	if !r.resolve(ctx, &m, diags) {
+		return
+	}
+	if r.agentGone(ctx, m, diags) {
+		if !diags.HasError() {
+			diags.AddAttributeError(path.Root("agent"), "No such agent", fmt.Sprintf("Tex has no agent %q. Write tex_agent.<name>.id. An agent's name alone is General's.", m.Agent.ValueString()))
+		}
+		return
+	}
+	if err := r.client.PutToolPolicy(ctx, tool, function, m.AgentID.ValueStringPointer(), &policy); err != nil {
 		diags.AddError("Tex refused the policy of "+tool+"'s "+function, glenMessage(err))
 		return
 	}
@@ -154,6 +208,9 @@ func (r *toolPolicyResource) Read(ctx context.Context, req resource.ReadRequest,
 	if resp.Diagnostics.HasError() || !requireClient(r.client, &resp.Diagnostics) {
 		return
 	}
+	if !r.resolve(ctx, &m, &resp.Diagnostics) {
+		return
+	}
 	if !r.shown(ctx, &m, &resp.Diagnostics) {
 		if !resp.Diagnostics.HasError() {
 			resp.State.RemoveResource(ctx)
@@ -169,8 +226,11 @@ func (r *toolPolicyResource) Delete(ctx context.Context, req resource.DeleteRequ
 	if resp.Diagnostics.HasError() || !requireClient(r.client, &resp.Diagnostics) {
 		return
 	}
+	if !r.resolve(ctx, &m, &resp.Diagnostics) || r.agentGone(ctx, m, &resp.Diagnostics) {
+		return
+	}
 	// A tool deleted first took its policies with it: 404 is nothing to do.
-	if err := r.client.PutToolPolicy(ctx, m.Tool.ValueString(), m.Function.ValueString(), m.Agent.ValueStringPointer(), nil); err != nil && !tex.IsNotFound(err) {
+	if err := r.client.PutToolPolicy(ctx, m.Tool.ValueString(), m.Function.ValueString(), m.AgentID.ValueStringPointer(), nil); err != nil && !tex.IsNotFound(err) {
 		resp.Diagnostics.AddError("Tex refused to put "+m.Tool.ValueString()+"'s "+m.Function.ValueString()+" back to its default", glenMessage(err))
 	}
 }

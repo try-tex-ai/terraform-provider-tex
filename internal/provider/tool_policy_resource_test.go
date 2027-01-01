@@ -144,7 +144,7 @@ func TestAnAgentsToolPolicyIsItsOwnBesideTheOrgs(t *testing.T) {
 					Config: b.config(agentPolicyConfig("auto")),
 					Check: resource.ComposeTestCheckFunc(
 						b.glenHasPolicy("close_ticket", "approve"),
-						b.glenHasAgentPolicy("close_ticket", "closer", "auto"),
+						b.glenHasAgentPolicy("close_ticket", "general.closer", "auto"),
 						resource.TestCheckResourceAttr("tex_tool_policy.close", "policy", "approve"),
 						resource.TestCheckResourceAttr("tex_tool_policy.closer_close", "policy", "auto"),
 					),
@@ -171,7 +171,7 @@ func TestAnAgentsToolPolicyIsItsOwnBesideTheOrgs(t *testing.T) {
 					Config: b.config(policyConfig("approve")),
 					Check: resource.ComposeTestCheckFunc(
 						b.glenHasPolicy("close_ticket", "approve"),
-						b.glenHasAgentPolicy("close_ticket", "closer", ""),
+						b.glenHasAgentPolicy("close_ticket", "general.closer", ""),
 					),
 				},
 			},

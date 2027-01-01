@@ -33,7 +33,7 @@ func (f *fakeGlen) agentRules(s tex.AgentSpec) string {
 	if s.Project != "" && f.projectID(s.Project) == "" {
 		return fmt.Sprintf("project: the org has no project %q", s.Project)
 	}
-	if a := f.agents[s.Agent]; a != nil && !a.deleted && s.Project != "" && a.spec.Project != f.projectID(s.Project) {
+	if a := f.agents[f.at]; a != nil && !a.deleted && s.Project != "" && a.spec.Project != f.projectID(s.Project) {
 		return fmt.Sprintf("agent %s is in project %s, and an agent stays in the project it was made in: leave project out, or make a new agent in the other one", s.Agent, f.projects[a.spec.Project])
 	}
 	for i, m := range s.Tools.MCP {
@@ -142,7 +142,7 @@ func (f *fakeGlen) deleteTool(w http.ResponseWriter, r *http.Request) {
 		if !a.deleted && slices.ContainsFunc(a.spec.Tools.MCP, uses) {
 			a.spec.Tools.MCP = slices.DeleteFunc(a.spec.Tools.MCP, uses)
 			a.version++
-			users = append(users, agent)
+			users = append(users, lastPart(agent))
 		}
 	}
 	slices.Sort(users)

@@ -37,6 +37,8 @@ type fakeGlen struct {
 	// Each tool function's policy an admin set, and each webhook's secret
 	// by source (github, stripe, hook), absent when none is set.
 	policies       map[policyKey]tex.ToolPolicy
+	at             string // the id of the agent the request saves
+	namesAlone     bool   // as Tex was before it named agents inside their project
 	webhookSecrets map[string]string
 	// The org's projects besides General, whose name may change; none while
 	// its captains are off.
@@ -76,6 +78,7 @@ func startFake(t *testing.T, adminKey string) string {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/validate/agent", f.validate)
 	mux.HandleFunc("GET /v1/agents/{name}", f.getAgent)
+	mux.HandleFunc("GET /v1/agents", f.listAgents)
 	mux.HandleFunc("PUT /v1/agents/{name}", f.putAgent)
 	mux.HandleFunc("DELETE /v1/agents/{name}", f.deleteAgent)
 	mux.HandleFunc("GET /v1/projects/{id}", f.getProject)
@@ -124,8 +127,12 @@ func (f *fakeGlen) auth(next http.Handler) http.Handler {
 }
 
 func (f *fakeGlen) validate(w http.ResponseWriter, r *http.Request) {
-	spec, ok := readSpec(w, r)
+	spec, ok := f.readSpec(w, r)
 	if !ok {
+		return
+	}
+	if a := f.agents[f.at]; f.namesAlone && f.at != spec.Agent && a == nil {
+		fail(w, http.StatusBadRequest, "invalid agent spec: that project has no agent "+spec.Agent)
 		return
 	}
 	if msg := f.agentRules(spec); msg != "" {
@@ -139,8 +146,49 @@ func (f *fakeGlen) validate(w http.ResponseWriter, r *http.Request) {
 	answer(w, map[string]any{"ok": true, "warnings": f.lacks(spec, project)})
 }
 
+// lastPart is the name in an agent's id.
+func lastPart(id string) string { return id[strings.LastIndex(id, ".")+1:] }
+
+// meant is the id of the agent that said names, as Tex reads it: an id,
+// project/name, or a name alone, which is an agent whose id it is and else
+// General's.
+func (f *fakeGlen) meant(said string) string {
+	in := func(project, name string) string {
+		if a := f.agents[name]; a != nil && !a.deleted && a.spec.Project == project {
+			return name
+		}
+		return project + "." + name
+	}
+	live := func(id string) bool { a := f.agents[id]; return a != nil && !a.deleted }
+	if project, name, ok := strings.Cut(said, "/"); ok {
+		return in(f.projectID(project), name)
+	}
+	if project, name, ok := strings.Cut(said, "."); ok {
+		return in(project, name)
+	}
+	if generals := tex.General + "." + said; !live(said) && live(generals) {
+		return generals
+	}
+	return said
+}
+
+func (f *fakeGlen) listAgents(w http.ResponseWriter, _ *http.Request) {
+	all := []map[string]any{}
+	for id, a := range f.agents {
+		if a.deleted || a.version == 0 {
+			continue
+		}
+		row := map[string]any{"agent": lastPart(id), "project": a.spec.Project}
+		if id != lastPart(id) {
+			row["id"] = id
+		}
+		all = append(all, row)
+	}
+	answer(w, all)
+}
+
 func (f *fakeGlen) getAgent(w http.ResponseWriter, r *http.Request) {
-	a := f.agents[r.PathValue("name")]
+	a := f.agents[f.meant(r.PathValue("name"))]
 	if a == nil || a.deleted {
 		fail(w, http.StatusNotFound, "no such agent")
 		return
@@ -149,11 +197,26 @@ func (f *fakeGlen) getAgent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (f *fakeGlen) putAgent(w http.ResponseWriter, r *http.Request) {
-	spec, ok := readSpec(w, r)
+	spec, ok := f.readSpec(w, r)
 	if !ok {
 		return
 	}
-	name := r.PathValue("name")
+	f.at = f.meant(r.PathValue("name"))
+	name := lastPart(f.at)
+	// A name alone that no agent has is a new one's: General's, unless the spec
+	// puts it elsewhere.
+	if now := f.agents[f.at]; now == nil || now.deleted {
+		if in := f.projectID(spec.Project); f.at == name && !f.namesAlone && (spec.Project == "" || in == tex.General) {
+			f.at = tex.General + "." + name
+		}
+		if f.at != name && f.namesAlone {
+			fail(w, http.StatusBadRequest, "invalid agent spec: that project has no agent "+name+"; to make it, save \""+name+"\" and give the project as `project`")
+			return
+		}
+		if project, _, inside := strings.Cut(f.at, "."); inside && spec.Project == "" {
+			spec.Project = project
+		}
+	}
 	if spec.Agent != name {
 		fail(w, http.StatusBadRequest, fmt.Sprintf("spec.agent %q must equal %q", spec.Agent, name))
 		return
@@ -187,10 +250,10 @@ func (f *fakeGlen) putAgent(w http.ResponseWriter, r *http.Request) {
 		spec.Harness = harnessFor(spec.Model)
 	}
 	spec = spec.Normalized()
-	a := f.agents[name]
+	a := f.agents[f.at]
 	if a == nil {
 		a = &fakeAgent{}
-		f.agents[name] = a
+		f.agents[f.at] = a
 	}
 	was := a.spec.Project
 	spec.Project = f.projectID(spec.Project)
@@ -203,7 +266,7 @@ func (f *fakeGlen) putAgent(w http.ResponseWriter, r *http.Request) {
 	if lacks := f.lacks(spec, spec.Project); len(lacks) > 0 {
 		fail(w, http.StatusBadRequest, "invalid agent spec: "+strings.Join(lacks, "; "))
 		if a.version == 0 {
-			delete(f.agents, name)
+			delete(f.agents, f.at)
 		}
 		return
 	}
@@ -229,7 +292,8 @@ func (f *fakeGlen) putAgent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (f *fakeGlen) deleteAgent(w http.ResponseWriter, r *http.Request) {
-	a := f.agents[r.PathValue("name")]
+	id := f.meant(r.PathValue("name"))
+	a := f.agents[id]
 	if a == nil || a.deleted {
 		fail(w, http.StatusNotFound, "no such agent")
 		return
@@ -238,7 +302,7 @@ func (f *fakeGlen) deleteAgent(w http.ResponseWriter, r *http.Request) {
 	a.deleted = true
 	// Its own policies go with it, as Tex's do.
 	for k := range f.policies {
-		if k.agent == r.PathValue("name") {
+		if k.agent == id {
 			delete(f.policies, k)
 		}
 	}
@@ -247,7 +311,7 @@ func (f *fakeGlen) deleteAgent(w http.ResponseWriter, r *http.Request) {
 
 // agentUses says whether a live agent lists the tool in its tools.mcp.
 func (f *fakeGlen) agentUses(agent, server string) bool {
-	a := f.agents[agent]
+	a := f.agents[f.meant(agent)]
 	if a == nil || a.deleted {
 		return false
 	}
@@ -322,7 +386,7 @@ func (f *fakeGlen) deleteKnowledgeBase(w http.ResponseWriter, r *http.Request) {
 	var naming []string
 	for agent, a := range f.agents {
 		if !a.deleted && a.spec.KnowledgeBase != nil && *a.spec.KnowledgeBase == name {
-			naming = append(naming, agent)
+			naming = append(naming, lastPart(agent))
 		}
 	}
 	if len(naming) > 0 {
@@ -379,7 +443,7 @@ func kebab(name string) bool {
 	return ok
 }
 
-func readSpec(w http.ResponseWriter, r *http.Request) (tex.AgentSpec, bool) {
+func (f *fakeGlen) readSpec(w http.ResponseWriter, r *http.Request) (tex.AgentSpec, bool) {
 	var spec tex.AgentSpec
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -408,6 +472,8 @@ func readSpec(w http.ResponseWriter, r *http.Request) (tex.AgentSpec, bool) {
 			return spec, false
 		}
 	}
+	f.at = f.meant(spec.Agent)
+	spec.Agent = lastPart(spec.Agent)
 	return spec, true
 }
 

@@ -34,7 +34,7 @@ func (f *fakeGlen) missingRoles(spec tex.AgentSpec) string {
 	var missing []string
 	if f.access != nil {
 		var had []string
-		if a := f.agents[spec.Agent]; a != nil {
+		if a := f.agents[f.at]; a != nil {
 			had = a.spec.AllowedMessageSenders
 		}
 		for _, a := range spec.AllowedMessageSenders {

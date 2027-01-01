@@ -69,7 +69,11 @@ resource "tex_agent" "triage" {
 // agentIn checks where the agent is, and its version unless that is 0.
 func (b backend) agentIn(project string, version int64) resource.TestCheckFunc {
 	return func(*terraform.State) error {
-		got, err := b.api.GetAgent(context.Background(), "alert-triage")
+		id, err := agentID(context.Background(), b.api, project, "alert-triage")
+		if err != nil {
+			return err
+		}
+		got, err := b.api.GetAgent(context.Background(), id)
 		if err != nil {
 			return err
 		}
@@ -92,20 +96,27 @@ func updates() resource.ConfigPlanChecks {
 	return resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(triageAddr, plancheck.ResourceActionUpdate)}}
 }
 
-// remake deletes the agent and makes it in project, as someone may past
-// Terraform: an agent in a project stays there.
-func (b backend) remake(t *testing.T, project string) func() {
+// remake deletes the agent of project was and makes another of its name in
+// project, as someone may past Terraform: an agent stays in its project.
+func (b backend) remake(t *testing.T, was, project string) func() {
 	return func() {
 		ctx := context.Background()
-		a, err := b.api.GetAgent(ctx, "alert-triage")
+		id, err := agentID(ctx, b.api, was, "alert-triage")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := b.api.DeleteAgent(ctx, "alert-triage"); err != nil {
+		a, err := b.api.GetAgent(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := b.api.DeleteAgent(ctx, id); err != nil {
 			t.Fatal(err)
 		}
 		a.Spec.Project = project
-		if _, err := b.api.PutAgent(ctx, a.Spec); err != nil {
+		if id, err = agentID(ctx, b.api, project, "alert-triage"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.api.PutAgentAt(ctx, id, a.Spec); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -122,13 +133,13 @@ func TestAnAgentWithNoProjectStaysWhereItIs(t *testing.T) {
 		b.test(t, resource.TestCase{Steps: []resource.TestStep{
 			{Config: b.config(triageIn("", "one")), Check: b.agentIn("", 1), ConfigStateChecks: projectIs(knownvalue.Null())},
 			{Config: b.config(triageIn("", "one")), ConfigPlanChecks: noChange()},
-			{
-				PreConfig:         b.remake(t, "Security"),
-				Config:            b.config(triageIn("", "one")),
-				ConfigPlanChecks:  noChange(),
-				Check:             b.agentIn("Security", 0),
-				ConfigStateChecks: projectIs(knownvalue.StringExact("Security")),
-			},
+		}})
+	})
+	eachBackend(t, func(t *testing.T, b backend) {
+		b.withProjects(t)
+		b.test(t, resource.TestCase{Steps: []resource.TestStep{
+			{Config: b.config(triageIn("Security", "one")), Check: b.agentIn("Security", 1)},
+			{Config: b.config(triageIn("", "one")), ConfigPlanChecks: noChange(), ConfigStateChecks: projectIs(knownvalue.StringExact("Security"))},
 			{Config: b.config(triageIn("", "two")), ConfigPlanChecks: updates(), Check: b.agentIn("Security", 0)},
 		}})
 	})
@@ -155,10 +166,15 @@ func TestAnAgentsProjectReadsBackAsWrittenAndNeverChanges(t *testing.T) {
 					resource.TestStep{Config: b.config(triageIn(other, "one")), PlanOnly: true, ExpectError: stays},
 				)
 			}
-			// Made again elsewhere, it is not taken back from there.
-			steps = append(steps,
-				resource.TestStep{PreConfig: b.remake(t, other), Config: b.config(triageIn(spellings[0], "one")), ExpectError: stays},
-			)
+			// One of its name made elsewhere is another agent, and its own is gone.
+			steps = append(steps, resource.TestStep{
+				PreConfig: b.remake(t, in, other),
+				Config:    b.config(triageIn(spellings[0], "one")),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction(triageAddr, plancheck.ResourceActionCreate),
+				}},
+				Check: resource.ComposeTestCheckFunc(b.agentIn(in, 0), b.agentIn(strings.Replace(other, "general", "", 1), 0)),
+			})
 			b.test(t, resource.TestCase{Steps: steps})
 		})
 	}
@@ -208,7 +224,7 @@ func TestAnAgentIsImportedInItsProject(t *testing.T) {
 		b.withProjects(t)
 		b.test(t, resource.TestCase{Steps: []resource.TestStep{
 			{Config: b.config(triageIn("Security", "one")), Check: b.agentIn("Security", 1)},
-			{ResourceName: triageAddr, ImportState: true, ImportStateId: "alert-triage", ImportStateVerifyIdentifierAttribute: "name", ImportStateVerify: true},
+			{ResourceName: triageAddr, ImportState: true, ImportStateId: "Security/alert-triage", ImportStateVerifyIdentifierAttribute: "name", ImportStateVerify: true},
 		}})
 	})
 }

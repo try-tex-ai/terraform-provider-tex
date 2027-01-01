@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	fwresource "github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
@@ -516,7 +517,9 @@ func TestASaveSaysThatNoRoleHasTheTool(t *testing.T) {
 				t.Fatal(err)
 			}
 			var diags diag.Diagnostics
-			r.put(ctx, canonicalModel(a), &state, &diags)
+			m := canonicalModel(a)
+			m.ID = types.StringValue("general.triage")
+			r.put(ctx, m, false, &state, &diags)
 			if diags.HasError() {
 				t.Fatal(diags)
 			}
