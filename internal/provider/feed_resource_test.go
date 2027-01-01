@@ -32,13 +32,23 @@ resource "tex_feed" "zero_wire" {
 }
 
 const intelOnZeroWire = `
+resource "tex_role_feed" "zero_wire" {
+  role = "member"
+  feed = tex_feed.zero_wire.name
+}
+
+resource "tex_project_feed" "zero_wire" {
+  project = "general"
+  feed    = tex_role_feed.zero_wire.feed
+}
+
 resource "tex_agent" "intel" {
   name         = "intel"
   instructions = "Triage the briefing.\n"
   model        = "claude-opus-5-5"
 
   trigger {
-    feed = tex_feed.zero_wire.name
+    feed = tex_project_feed.zero_wire.feed
   }
 }
 `
@@ -77,6 +87,7 @@ func (b backend) feedAndIntelGone(*terraform.State) error {
 func TestFeedAndItsAgentCreateUpdateImportDestroy(t *testing.T) {
 	t.Parallel()
 	eachBackend(t, func(t *testing.T, b backend) {
+		b.withAccess()
 		spec := tex.FeedSpec{Name: "zero-wire", Format: "rss", URL: "https://radar.example/zero-wire/feed", PollSecs: 3600, Baseline: true}
 		later := spec
 		later.PollSecs, later.Baseline = 900, false

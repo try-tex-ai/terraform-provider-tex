@@ -25,7 +25,7 @@ func (p oldGlenProvider) Metadata(ctx context.Context, req provider.MetadataRequ
 // member needs WorkOS, which the glen serve the tests start lacks, so it
 // is only on the fake.
 func everyResource(b backend) (string, []string) {
-	config := secopsConfig("One page per host group.\n") + triageOnSecops + zeroWireConfig("") +
+	config := secopsConfig("One page per host group.\n") + zeroWireConfig("") +
 		policyConfig("never") +
 		"\nresource \"tex_role\" \"security\" {\n  name = \"security\"\n}\n" +
 		modelKeyConfig("sk-ant-0000-0001", 1) + webhookConfig(githubWebhook.typeName, "first-webhook-secret-0001", 1) +
@@ -51,7 +51,18 @@ func (b backend) asGlen(resources string) string {
 func TestEveryGlenResourceMovesToTexWithNoChange(t *testing.T) {
 	t.Parallel()
 	eachBackend(t, func(t *testing.T, b backend) {
-		config, addrs := everyResource(b)
+		b.withAccess()
+		first, addrs := everyResource(b)
+		// The agent comes once its knowledge base is General's, which no glen_*
+		// resource of then could give it.
+		config := first + `
+resource "tex_agent" "triage" {
+  name           = "alert-triage"
+  instructions   = "# Alert triage\n"
+  model          = "claude-opus-5-5"
+  knowledge_base = tex_knowledge_base.secops.name
+}
+`
 		var moved strings.Builder
 		var noop []plancheck.PlanCheck
 		for _, addr := range addrs {
@@ -61,7 +72,8 @@ func TestEveryGlenResourceMovesToTexWithNoChange(t *testing.T) {
 		b.test(t, resource.TestCase{
 			CheckDestroy: resource.ComposeTestCheckFunc(b.knowledgeBaseAndTriageGone, b.feedAndIntelGone, b.toolsGone("tickets"), b.roleGone("security"), b.memberGone("ben@tf.example")),
 			Steps: []resource.TestStep{
-				{Config: b.asGlen(config)},
+				{Config: b.asGlen(first)},
+				{PreConfig: func() { b.given(t, tex.KindKnowledgeBase, "secops") }, Config: b.asGlen(config)},
 				{
 					Config:           b.config(config + moved.String()),
 					ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: append(noop, plancheck.ExpectEmptyPlan())},

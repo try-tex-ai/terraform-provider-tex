@@ -7,13 +7,17 @@ resource "tex_member" "ana" {
 # Once they join, apply again.
 resource "tex_role" "security" {
   name        = "security"
-  description = "Allows containment."
+  description = "Runs the alert agents."
   members     = [tex_member.ana.email]
 }
 
-resource "tex_agent" "alert_triage" {
-  name                    = "alert-triage"
-  model                   = "claude-opus-5-5"
-  instructions            = "Look into the alert."
-  allowed_message_senders = [tex_role.security.name]
+# A role opens what it is given, such as a tool for its projects' agents.
+resource "tex_tool" "siem" {
+  name = "siem"
+  url  = "https://mcp.example.com/siem"
+}
+
+resource "tex_role_tool" "siem" {
+  role = tex_role.security.name
+  tool = tex_tool.siem.name
 }

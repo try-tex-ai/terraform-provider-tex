@@ -141,27 +141,7 @@ func (r *projectRepositoriesResource) ValidateConfig(ctx context.Context, req re
 // ModifyPlan replaces the resource when project names another project, and not
 // when it names the same one in another way: by its id, or by a new name.
 func (r *projectRepositoriesResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	if req.Plan.Raw.IsNull() || req.State.Raw.IsNull() {
-		return
-	}
-	var was, now, id types.String
-	resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("project"), &was)...)
-	resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("project_id"), &id)...)
-	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root("project"), &now)...)
-	if resp.Diagnostics.HasError() || now.Equal(was) {
-		return
-	}
-	if !now.IsUnknown() {
-		if !requireClient(r.client, &resp.Diagnostics) {
-			return
-		}
-		found, ok := r.find(ctx, now.ValueString(), &resp.Diagnostics)
-		if !ok || found == id.ValueString() {
-			return
-		}
-	}
-	resp.RequiresReplace = append(resp.RequiresReplace, path.Root("project"))
-	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("project_id"), types.StringUnknown())...)
+	anotherProject(ctx, r.client, req, resp)
 }
 
 // repositories is what the project uses, or false when the org has no such
@@ -181,27 +161,6 @@ func (r *projectRepositoriesResource) repositories(ctx context.Context, id strin
 	return got, true, err
 }
 
-// find is the id of the project that named is the id or the name of.
-func (r *projectRepositoriesResource) find(ctx context.Context, named string, diags *diag.Diagnostics) (string, bool) {
-	all, err := r.client.Projects(ctx)
-	if err != nil {
-		diags.AddError("Reading the org's projects", glenMessage(err))
-		return "", false
-	}
-	for _, p := range all {
-		if p.ID == named {
-			return p.ID, true
-		}
-	}
-	for _, p := range all {
-		if strings.EqualFold(p.Name, named) {
-			return p.ID, true
-		}
-	}
-	diags.AddError("No such project", fmt.Sprintf("The org has no project %q that is not archived. Make it in Tex first.", named))
-	return "", false
-}
-
 func (r *projectRepositoriesResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var m projectRepositoriesModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &m)...)
@@ -209,7 +168,7 @@ func (r *projectRepositoriesResource) Create(ctx context.Context, req resource.C
 		return
 	}
 	named := m.Project.ValueString()
-	id, ok := r.find(ctx, named, &resp.Diagnostics)
+	id, ok := findProject(ctx, r.client, named, &resp.Diagnostics)
 	if !ok {
 		return
 	}
@@ -287,7 +246,7 @@ func (r *projectRepositoriesResource) ImportState(ctx context.Context, req resou
 	if !requireClient(r.client, &resp.Diagnostics) {
 		return
 	}
-	id, ok := r.find(ctx, req.ID, &resp.Diagnostics)
+	id, ok := findProject(ctx, r.client, req.ID, &resp.Diagnostics)
 	if !ok {
 		return
 	}

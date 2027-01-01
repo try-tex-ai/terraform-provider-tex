@@ -27,6 +27,11 @@ resource "tex_knowledge_base" %[1]q {
     tokens_per_day = 1000
   }
 }
+
+resource "tex_project_knowledge_base" %[1]q {
+  project        = "general"
+  knowledge_base = tex_knowledge_base.%[1]s.name
+}
 `, name)
 	}
 	return config + fmt.Sprintf(`
@@ -34,9 +39,9 @@ resource "tex_agent" "reader" {
   name           = "reader"
   instructions   = %q
   model          = "claude-opus-5-5"
-  knowledge_base = tex_knowledge_base.handbook.name
+  knowledge_base = tex_project_knowledge_base.handbook.knowledge_base
   %s
-  depends_on     = [tex_knowledge_base.legal, tex_knowledge_base.security]
+  depends_on     = [tex_project_knowledge_base.legal, tex_project_knowledge_base.security]
 }
 `, instructions, more)
 }
@@ -61,6 +66,7 @@ func (b backend) readerReads(want ...string) resource.TestCheckFunc {
 func TestAgentAlsoReads(t *testing.T) {
 	t.Parallel()
 	eachBackend(t, func(t *testing.T, b backend) {
+		b.withAccess()
 		const both = `also_reads = [tex_knowledge_base.security.name, "legal"]`
 		same := resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()}}
 		elsewhere := func(names ...string) func() {
@@ -94,7 +100,7 @@ func TestAgentAlsoReads(t *testing.T) {
 			{Config: b.config(readerConfig("Read more.", "")), Check: b.readerReads("legal")},
 			// Without a main one it reads no others.
 			{
-				Config: b.config(strings.Replace(readerConfig("Read more.", ""), "tex_knowledge_base.handbook.name", "null", 1)),
+				Config: b.config(strings.Replace(readerConfig("Read more.", ""), "tex_project_knowledge_base.handbook.knowledge_base", "null", 1)),
 				Check:  b.readerReads(),
 			},
 		}})

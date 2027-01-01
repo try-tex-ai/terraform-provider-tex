@@ -71,12 +71,12 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				Computed:    true,
 			},
 			"allowed_message_senders": schema.ListAttribute{
-				Description: "Who may message this agent: roles, usually `tex_role.<name>.name`, whose members may start it, reply to it, answer its questions, allow or deny its held tool calls and stop it; and agents, as `agent:<name>`, which may give it work with Tex's add_tasks tool. Its admins always may, and member names everyone in the org. Unset, every member may message it and no agent may, only admins allow its held calls, and admins are told of its asks; set, only those named and admins may, so a list of agents alone leaves its people to the admins. An agent that asks for a report when the work ends must name, in its own list, the agent doing it. Tex refuses the apply if the org has no such role.",
+				Description: "Who may message this agent besides its admins. Unset, everyone who has its project may, and no agent may; `member` says the same of people. An entry `agent:<name>` names an agent, which may give this one work with Tex's add_tasks tool, so a list of agents alone leaves its people to the admins: add `member` to keep them. An agent that asks for a report when the work ends must name, in its own list, the agent doing it. Tex refuses a role that the agent did not already name: give the project to the role in the console instead.",
 				ElementType: types.StringType,
 				Optional:    true,
 			},
 			"project": schema.StringAttribute{
-				Description: "The project the agent is in, by its name in Tex or its id. Unset, a new agent is in General, and the attribute holds the project the agent is in, or nothing for General. An agent stays in the project it was made in: Tex refuses a plan that names another. Agents give each other work only within a project. Tex refuses the apply if the org has no such project, or if the project does not have a tool or a knowledge base the agent uses.",
+				Description: "The project the agent is in, by its name in Tex or its id. Unset, a new agent is in General, and the attribute holds the project the agent is in, or nothing for General. An agent stays in the project it was made in: Tex refuses a plan that names another. Agents give each other work only within a project. Tex refuses the apply if the org has no such project, or if the project does not have something the agent uses, which a resource such as tex_project_knowledge_base gives it.",
 				Optional:    true,
 				Computed:    true,
 				Validators:  []validator.String{notEmpty{}},
@@ -340,9 +340,29 @@ func (r *agentResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanR
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.client.ValidateAgent(ctx, r.withToolsGlenHas(ctx, m.spec())); err != nil {
+	warnings, err := r.client.ValidateAgent(ctx, r.withToolsGlenHas(ctx, m.spec()))
+	if err != nil {
 		resp.Diagnostics.AddError("Tex refused agent "+m.Name.ValueString(), glenMessage(err))
 	}
+	if req.Plan.Raw.Equal(req.State.Raw) {
+		return
+	}
+	for _, w := range warnings {
+		resp.Diagnostics.AddWarning(agentWarning(m.Name.ValueString(), w))
+	}
+}
+
+// agentWarning is the title and text of what Tex warns of agent name, with how
+// to give what its project, or the project's roles, lack.
+func agentWarning(name, w string) (string, string) {
+	if strings.HasPrefix(w, "project ") && strings.Contains(w, " does not have ") {
+		w += "\n\nGive it with a resource such as tex_project_knowledge_base or tex_project_tool, and name that resource in the agent, so Terraform makes it first."
+	}
+	// It saves, and a plan that makes the tool too cannot tell.
+	if strings.HasPrefix(w, "no role of project ") {
+		w += "\n\nGive it with tex_role_tool."
+	}
+	return "Tex warns about agent " + name, w
 }
 
 // withToolsGlenHas leaves out of spec's tools.mcp each tool Tex has no
@@ -401,7 +421,11 @@ func (r *agentResource) put(ctx context.Context, m agentModel, state *tfsdk.Stat
 		m.Project = projectOf(a.Spec)
 	}
 	if len(a.Warnings) > 0 {
-		diags.AddWarning("Tex saved agent "+m.Name.ValueString()+", and says", strings.Join(a.Warnings, " "))
+		said := make([]string, len(a.Warnings))
+		for i, w := range a.Warnings {
+			_, said[i] = agentWarning(m.Name.ValueString(), w)
+		}
+		diags.AddWarning("Tex saved agent "+m.Name.ValueString()+", and says", strings.Join(said, "\n\n"))
 	}
 	diags.Append(state.Set(ctx, m)...)
 }

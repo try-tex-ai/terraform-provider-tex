@@ -3,12 +3,12 @@
 page_title: "tex_role Resource - Tex"
 subcategory: ""
 description: |-
-  One of the org's own roles: a named group of members that grants nothing by itself. An agent's allowed_message_senders name the roles whose members may message it, allowing its held tool calls among those messages, and are told of its asks. Every change is kept in Tex's history of roles. Tex refuses to destroy a role an agent names.
+  One of the org's own roles: a named group of members. It opens what it is given: tex_role_tool, tex_role_feed, tex_role_source and tex_role_slack_channel give it what its projects' agents may use, and an admin gives it projects in the console. Every change is kept in Tex's history of roles. Tex refuses to destroy a role that an agent still names in allowed_message_senders, or that still has something, such as a project given in the console.
 ---
 
 # tex_role (Resource)
 
-One of the org's own roles: a named group of members that grants nothing by itself. An agent's allowed_message_senders name the roles whose members may message it, allowing its held tool calls among those messages, and are told of its asks. Every change is kept in Tex's history of roles. Tex refuses to destroy a role an agent names.
+One of the org's own roles: a named group of members. It opens what it is given: tex_role_tool, tex_role_feed, tex_role_source and tex_role_slack_channel give it what its projects' agents may use, and an admin gives it projects in the console. Every change is kept in Tex's history of roles. Tex refuses to destroy a role that an agent still names in allowed_message_senders, or that still has something, such as a project given in the console.
 
 ## Example Usage
 
@@ -22,15 +22,19 @@ resource "tex_member" "ana" {
 # Once they join, apply again.
 resource "tex_role" "security" {
   name        = "security"
-  description = "Allows containment."
+  description = "Runs the alert agents."
   members     = [tex_member.ana.email]
 }
 
-resource "tex_agent" "alert_triage" {
-  name                    = "alert-triage"
-  model                   = "claude-opus-5-5"
-  instructions            = "Look into the alert."
-  allowed_message_senders = [tex_role.security.name]
+# A role opens what it is given, such as a tool for its projects' agents.
+resource "tex_tool" "siem" {
+  name = "siem"
+  url  = "https://mcp.example.com/siem"
+}
+
+resource "tex_role_tool" "siem" {
+  role = tex_role.security.name
+  tool = tex_tool.siem.name
 }
 ```
 

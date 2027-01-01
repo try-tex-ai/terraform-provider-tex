@@ -41,13 +41,22 @@ func (e *Error) Error() string {
 	return fmt.Sprintf("Tex answered %d: %s", e.Status, e.Message)
 }
 
-func IsNotFound(err error) bool {
+func IsNotFound(err error) bool { return HasStatus(err, http.StatusNotFound) }
+
+// HasStatus is whether err is Tex's answer with that status.
+func HasStatus(err error, status int) bool {
 	var e *Error
-	return errors.As(err, &e) && e.Status == http.StatusNotFound
+	return errors.As(err, &e) && e.Status == status
 }
 
-func (c *Client) ValidateAgent(ctx context.Context, spec AgentSpec) error {
-	return c.do(ctx, http.MethodPost, "/v1/validate/agent", spec.Normalized(), nil)
+// ValidateAgent asks Tex whether it would take spec, with nothing saved. The
+// warnings are of what its project does not have yet, which an apply may give it.
+func (c *Client) ValidateAgent(ctx context.Context, spec AgentSpec) (warnings []string, err error) {
+	var got struct {
+		Warnings []string `json:"warnings"`
+	}
+	err = c.do(ctx, http.MethodPost, "/v1/validate/agent", spec.Normalized(), &got)
+	return got.Warnings, err
 }
 
 func (c *Client) GetAgent(ctx context.Context, name string) (Agent, error) {
@@ -215,7 +224,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if method == http.MethodPut {
+	if method == http.MethodPut || method == http.MethodDelete {
 		req.Header.Set("Tex-Managed-By", ManagedBy)
 	}
 	resp, err := c.http.Do(req)

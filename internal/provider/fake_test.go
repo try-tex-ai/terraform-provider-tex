@@ -50,6 +50,8 @@ type fakeGlen struct {
 	orgRepositories map[string]string
 	// The projects that were archived.
 	archived map[string]bool
+	// Who has what, once the org's project access is on.
+	access *fakeAccess
 }
 
 type fakeKnowledgeBase struct {
@@ -101,6 +103,7 @@ func startFake(t *testing.T, adminKey string) string {
 	f.feedRoutes(mux)
 	f.billingRoutes(mux)
 	f.repositoryRoutes(mux)
+	f.accessRoutes(mux)
 	srv := httptest.NewServer(f.auth(mux))
 	fakes.Store(srv.URL, f)
 	t.Cleanup(srv.Close)
@@ -129,7 +132,11 @@ func (f *fakeGlen) validate(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, msg)
 		return
 	}
-	answer(w, map[string]bool{"ok": true})
+	project := f.projectID(spec.Project)
+	if project == "" {
+		project = tex.General
+	}
+	answer(w, map[string]any{"ok": true, "warnings": f.lacks(spec, project)})
 }
 
 func (f *fakeGlen) getAgent(w http.ResponseWriter, r *http.Request) {
@@ -192,6 +199,13 @@ func (f *fakeGlen) putAgent(w http.ResponseWriter, r *http.Request) {
 		if a.version > 0 && !a.deleted {
 			spec.Project = was
 		}
+	}
+	if lacks := f.lacks(spec, spec.Project); len(lacks) > 0 {
+		fail(w, http.StatusBadRequest, "invalid agent spec: "+strings.Join(lacks, "; "))
+		if a.version == 0 {
+			delete(f.agents, name)
+		}
+		return
 	}
 	// Left out, the agent keeps what it also reads; none is left out of the answer.
 	if spec.AlsoReads == nil && !a.deleted {

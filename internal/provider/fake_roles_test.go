@@ -29,9 +29,21 @@ func (f *fakeGlen) role(name string) tex.Role {
 }
 
 // missingRoles is Tex's refusal of an agent naming roles the org
-// does not have, or "" when it has them all.
+// does not have, or, with access on, starting to name any. "" when it is fine.
 func (f *fakeGlen) missingRoles(spec tex.AgentSpec) string {
 	var missing []string
+	if f.access != nil {
+		var had []string
+		if a := f.agents[spec.Agent]; a != nil {
+			had = a.spec.AllowedMessageSenders
+		}
+		for _, a := range spec.AllowedMessageSenders {
+			if a != "member" && !strings.HasPrefix(a, "agent:") && !slices.Contains(had, a) {
+				return "agent " + spec.Agent + " cannot start to name roles in allowed_message_senders (" + a + "): whoever has its project may message it"
+			}
+		}
+		return ""
+	}
 	for _, a := range spec.AllowedMessageSenders {
 		if a != "admin" && a != "member" && !strings.HasPrefix(a, "agent:") && f.roles[a] == nil {
 			missing = append(missing, a)

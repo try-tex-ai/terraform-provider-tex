@@ -45,11 +45,16 @@ func secopsSpec(guidance string) tex.KnowledgeBaseSpec {
 }
 
 const triageOnSecops = `
+resource "tex_project_knowledge_base" "secops" {
+  project        = "general"
+  knowledge_base = tex_knowledge_base.secops.name
+}
+
 resource "tex_agent" "triage" {
   name         = "alert-triage"
   instructions = "# Alert triage\n"
   model        = "claude-opus-5-5"
-  knowledge_base = tex_knowledge_base.secops.name
+  knowledge_base = tex_project_knowledge_base.secops.knowledge_base
 }
 `
 
@@ -85,6 +90,7 @@ func (b backend) knowledgeBaseAndTriageGone(*terraform.State) error {
 func TestKnowledgeBaseAndItsAgentCreateUpdateImportDestroy(t *testing.T) {
 	t.Parallel()
 	eachBackend(t, func(t *testing.T, b backend) {
+		b.withAccess()
 		b.test(t, resource.TestCase{
 			CheckDestroy: b.knowledgeBaseAndTriageGone,
 			Steps: []resource.TestStep{
@@ -256,6 +262,7 @@ resource "tex_knowledge_base" "bare" {
 func TestAgentNamingAMissingKnowledgeBasePlansThenFailsAtApply(t *testing.T) {
 	t.Parallel()
 	eachBackend(t, func(t *testing.T, b backend) {
+		b.withAccess()
 		config := b.config(`
 resource "tex_agent" "lost" {
   name         = "lost-agent"
@@ -268,7 +275,7 @@ resource "tex_agent" "lost" {
 			CheckDestroy: b.agentGone("lost-agent"),
 			Steps: []resource.TestStep{
 				{Config: config, PlanOnly: true, ExpectNonEmptyPlan: true},
-				{Config: config, ExpectError: regexp.MustCompile(`agent\s+lost-agent\s+names\s+knowledge\s+base\s+nowhere,\s+which\s+does\s+not\s+exist`)},
+				{Config: config, ExpectError: regexp.MustCompile(`agent\s+lost-agent\s+names\s+knowledge\s+base\s+nowhere,\s+which\s+does\s+not\s+exist|General\s+does\s+not\s+have\s+knowledge\s+base\s+nowhere`)},
 			},
 		})
 	})
@@ -297,12 +304,14 @@ resource "tex_agent" "odd" {
 func TestKnowledgeBaseDeleteWhileAnAgentNamesItShowsGlensMessage(t *testing.T) {
 	t.Parallel()
 	eachBackend(t, func(t *testing.T, b backend) {
+		b.withAccess()
 		b.test(t, resource.TestCase{
 			CheckDestroy: b.knowledgeBaseAndTriageGone,
 			Steps: []resource.TestStep{
 				{Config: b.config(secopsConfig("x"))},
 				{
 					PreConfig: func() {
+						b.given(t, tex.KindKnowledgeBase, "secops")
 						if _, err := b.api.PutAgent(context.Background(), triageOnKnowledgeBase("secops")); err != nil {
 							t.Fatal(err)
 						}

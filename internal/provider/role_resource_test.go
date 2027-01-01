@@ -13,9 +13,8 @@ import (
 	"github.com/try-tex-ai/terraform-provider-tex/internal/tex"
 )
 
-// sendersConfig is the role security held by members, and an agent
-// naming it in its allowed_message_senders.
-func sendersConfig(members ...string) string {
+// roleConfig is the role security held by members.
+func roleConfig(members ...string) string {
 	quoted := make([]string, len(members))
 	for i, m := range members {
 		quoted[i] = fmt.Sprintf("%q", m)
@@ -23,17 +22,23 @@ func sendersConfig(members ...string) string {
 	return fmt.Sprintf(`
 resource "tex_role" "security" {
   name        = "security"
-  description = "Allows the triage agent's actions."
+  description = "Runs the alert agents."
   members     = [%s]
 }
+`, strings.Join(quoted, ", "))
+}
 
+// namedRoleConfig is that role, and an agent that names it in its
+// allowed_message_senders, as one saved before project access was may.
+func namedRoleConfig() string {
+	return roleConfig() + `
 resource "tex_agent" "triage" {
   name         = "triage"
   instructions = "Triage the alert.\n"
   model        = "claude-opus-5-5"
   allowed_message_senders = [tex_role.security.name]
 }
-`, strings.Join(quoted, ", "))
+`
 }
 
 func (b backend) glenHasRole(name, description string, members ...string) resource.TestCheckFunc {
@@ -71,7 +76,7 @@ func (b backend) roleGone(name string) resource.TestCheckFunc {
 	}
 }
 
-func TestRoleHeldByMembersNamedByAnAgent(t *testing.T) {
+func TestRoleHeldByMembers(t *testing.T) {
 	t.Parallel()
 	eachBackend(t, func(t *testing.T, b backend) {
 		b.seedMember(t, "ana@tf.example", "admin")
@@ -81,19 +86,16 @@ func TestRoleHeldByMembersNamedByAnAgent(t *testing.T) {
 			CheckDestroy: b.roleGone("security"),
 			Steps: []resource.TestStep{
 				{
-					Config: b.config(sendersConfig("ben@tf.example")),
-					Check: resource.ComposeTestCheckFunc(
-						b.glenHasRole("security", "Allows the triage agent's actions.", "ben@tf.example"),
-						b.glenAgentSenders("triage", "security"),
-					),
+					Config: b.config(roleConfig("ben@tf.example")),
+					Check:  b.glenHasRole("security", "Runs the alert agents.", "ben@tf.example"),
 				},
 				{
-					Config: b.config(sendersConfig("cy@tf.example", "ben@tf.example")),
-					Check:  b.glenHasRole("security", "Allows the triage agent's actions.", "ben@tf.example", "cy@tf.example"),
+					Config: b.config(roleConfig("cy@tf.example", "ben@tf.example")),
+					Check:  b.glenHasRole("security", "Runs the alert agents.", "ben@tf.example", "cy@tf.example"),
 				},
 				{
-					Config: b.config(sendersConfig()),
-					Check:  b.glenHasRole("security", "Allows the triage agent's actions."),
+					Config: b.config(roleConfig()),
+					Check:  b.glenHasRole("security", "Runs the alert agents."),
 				},
 				{
 					ResourceName:                         "tex_role.security",
@@ -103,7 +105,7 @@ func TestRoleHeldByMembersNamedByAnAgent(t *testing.T) {
 					ImportStateVerifyIdentifierAttribute: "name",
 				},
 				{
-					Config:      b.config(sendersConfig("dee@tf.example")),
+					Config:      b.config(roleConfig("dee@tf.example")),
 					ExpectError: regexp.MustCompile(`dee@tf.example\s+is\s+not\s+a\s+member\s+of\s+this\s+org`),
 				},
 			},
@@ -171,16 +173,18 @@ func TestRoleHeldByANewMemberWaitsForThemToJoin(t *testing.T) {
 	})
 }
 
+// Only the stand-in, whose access is off, still lets an agent start to name a
+// role. An agent that named one before goes on naming it.
 func TestRoleAnAgentNamesStays(t *testing.T) {
 	t.Parallel()
-	eachBackend(t, func(t *testing.T, b backend) {
-		b.seedMember(t, "ana@tf.example", "admin")
-		b.test(t, resource.TestCase{
-			Steps: []resource.TestStep{
-				{Config: b.config(sendersConfig())},
-				{
-					// The agent outlives the apply, so the role it names does too.
-					Config: b.config(`
+	b := newBackend(startFake(t, "key"), "key", false)
+	b.seedMember(t, "ana@tf.example", "admin")
+	b.test(t, resource.TestCase{
+		Steps: []resource.TestStep{
+			{Config: b.config(namedRoleConfig()), Check: b.glenAgentSenders("triage", "security")},
+			{
+				// The agent outlives the apply, so the role it names does too.
+				Config: b.config(`
 removed {
   from = tex_agent.triage
   lifecycle {
@@ -188,10 +192,10 @@ removed {
   }
 }
 `),
-					ExpectError: regexp.MustCompile(`role\s+security\s+may\s+message\s+triage`),
-				},
-				{
-					Config: b.config(`
+				ExpectError: regexp.MustCompile(`role\s+security\s+may\s+message\s+triage`),
+			},
+			{
+				Config: b.config(`
 removed {
   from = tex_agent.triage
   lifecycle {
@@ -206,16 +210,16 @@ removed {
   }
 }
 `),
-					Check: b.glenHasRole("security", "Allows the triage agent's actions."),
-				},
+				Check: b.glenHasRole("security", "Runs the alert agents."),
 			},
-		})
+		},
 	})
 }
 
-func TestAgentAllowedMessageSendersMustBeRoles(t *testing.T) {
+func TestAnAgentDoesNotStartToNameRoles(t *testing.T) {
 	t.Parallel()
 	eachBackend(t, func(t *testing.T, b backend) {
+		b.withAccess()
 		b.test(t, resource.TestCase{Steps: []resource.TestStep{{
 			Config: b.config(`
 resource "tex_agent" "triage" {
@@ -225,7 +229,7 @@ resource "tex_agent" "triage" {
   allowed_message_senders = ["security"]
 }
 `),
-			ExpectError: regexp.MustCompile(`names\s+roles\s+the\s+org\s+does\s+not\s+have:\s+security`),
+			ExpectError: regexp.MustCompile(`cannot\s+start\s+to\s+name\s+roles`),
 		}}})
 	})
 }

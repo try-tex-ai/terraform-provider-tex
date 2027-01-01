@@ -62,6 +62,13 @@ resource "tex_agent" "triage" {
 `, instructions, model)
 }
 
+// triages lets General start the agent of triageConfig.
+func (b backend) triages(t *testing.T) {
+	b.withAccess()
+	b.given(t, tex.KindSource, "github", "mail")
+	b.given(t, tex.KindSlackChannel, "C0123ABCD")
+}
+
 func ptr[T any](v T) *T { return &v }
 
 func triageSpec(model, instructions string) tex.AgentSpec {
@@ -111,6 +118,7 @@ func (b backend) agentGone(name string) resource.TestCheckFunc {
 func TestAgentCreateUpdateImportDelete(t *testing.T) {
 	t.Parallel()
 	eachBackend(t, func(t *testing.T, b backend) {
+		b.triages(t)
 		b.test(t, resource.TestCase{
 			CheckDestroy: b.agentGone("alert-triage"),
 			Steps: []resource.TestStep{
@@ -195,6 +203,7 @@ resource "tex_agent" "empty" {
 func TestAgentDriftShowsInPlan(t *testing.T) {
 	t.Parallel()
 	eachBackend(t, func(t *testing.T, b backend) {
+		b.triages(t)
 		config := b.config(triageConfig("claude-opus-5-5", "# Alert triage\n"))
 		b.test(t, resource.TestCase{
 			Steps: []resource.TestStep{
@@ -332,6 +341,7 @@ resource "tex_agent" "two" {
 func TestAgentCreateRefusesAnExistingAgent(t *testing.T) {
 	t.Parallel()
 	eachBackend(t, func(t *testing.T, b backend) {
+		b.triages(t)
 		b.test(t, resource.TestCase{
 			Steps: []resource.TestStep{{
 				PreConfig: func() {
@@ -349,6 +359,7 @@ func TestAgentCreateRefusesAnExistingAgent(t *testing.T) {
 func TestAgentImportOfAnAgentMadeElsewhere(t *testing.T) {
 	t.Parallel()
 	eachBackend(t, func(t *testing.T, b backend) {
+		b.triages(t)
 		b.test(t, resource.TestCase{
 			Steps: []resource.TestStep{{
 				PreConfig: func() {

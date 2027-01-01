@@ -201,6 +201,8 @@ func TestAgentNotifySlack(t *testing.T) {
   }
 `
 	eachBackend(t, func(t *testing.T, b backend) {
+		b.withAccess()
+		b.given(t, tex.KindSlackChannel, "C0123ABCD", "G0123ABCD", "C0SEC12345", "C0SRE12345")
 		b.seedMember(t, "ann@tf.example", "member")
 		b.test(t, resource.TestCase{
 			CheckDestroy: b.agentGone("pager"),
