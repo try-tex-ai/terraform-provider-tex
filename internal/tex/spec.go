@@ -19,6 +19,9 @@ type AgentSpec struct {
 	// Queue is left out when it says nothing, as Tex writes it.
 	Queue         *Queue  `json:"queue,omitempty"`
 	KnowledgeBase *string `json:"knowledge_base"`
+	// AlsoReads are the knowledge bases the agent only reads. Nil leaves
+	// them out, and Tex keeps the ones it has; empty is none.
+	AlsoReads *[]string `json:"also_reads,omitempty"`
 	// AllowedMessageSenders are the roles whose members may message the
 	// agent, allowing its held calls among those messages, besides its
 	// admins. Left out when none, as Tex writes it.

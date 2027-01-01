@@ -2,6 +2,7 @@
   "agent": [
     "agent",
     "allowed_message_senders[]",
+    "also_reads[]",
     "budget.dollars_per_day",
     "budget.max_turns",
     "budget.sessions_per_day",

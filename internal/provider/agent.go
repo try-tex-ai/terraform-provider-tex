@@ -3,6 +3,7 @@ package provider
 import (
 	"slices"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/try-tex-ai/terraform-provider-tex/internal/tex"
 )
@@ -18,6 +19,7 @@ type agentModel struct {
 	Budget                *budgetModel   `tfsdk:"budget"`
 	Queue                 *queueModel    `tfsdk:"queue"`
 	KnowledgeBase         types.String   `tfsdk:"knowledge_base"`
+	AlsoReads             types.Set      `tfsdk:"also_reads"`
 	AllowedMessageSenders []string       `tfsdk:"allowed_message_senders"`
 	Notify                *notifyModel   `tfsdk:"notify"`
 	Skill                 []skillModel   `tfsdk:"skill"`
@@ -101,6 +103,7 @@ func (m agentModel) spec() tex.AgentSpec {
 		Harness:               m.Harness.ValueString(),
 		Model:                 m.Model.ValueString(),
 		KnowledgeBase:         m.KnowledgeBase.ValueStringPointer(),
+		AlsoReads:             alsoReads(m.AlsoReads),
 		AllowedMessageSenders: m.AllowedMessageSenders,
 		Project:               m.Project.ValueString(),
 	}
@@ -176,6 +179,7 @@ func canonicalModel(a tex.Agent) agentModel {
 		Model:                 types.StringValue(s.Model),
 		Harness:               types.StringValue(s.Harness),
 		KnowledgeBase:         types.StringPointerValue(s.KnowledgeBase),
+		AlsoReads:             alsoReadsSet(s.AlsoReads),
 		AllowedMessageSenders: nonEmpty(s.AllowedMessageSenders),
 		Project:               projectOf(s),
 		Version:               types.Int64Value(a.Version),
@@ -268,15 +272,45 @@ func projectOf(s tex.AgentSpec) types.String {
 	return types.StringValue(s.Project)
 }
 
+// alsoReads is the names in set, or nil when it is unset or unknown, which
+// leaves what Tex has as it is.
+func alsoReads(set types.Set) *[]string {
+	if set.IsNull() || set.IsUnknown() {
+		return nil
+	}
+	names := []string{}
+	for _, v := range set.Elements() {
+		if s, ok := v.(types.String); ok {
+			names = append(names, s.ValueString())
+		}
+	}
+	slices.Sort(names)
+	return &names
+}
+
+// alsoReadsSet is the names Tex answers, which may leave out an empty list.
+func alsoReadsSet(names *[]string) types.Set {
+	values := []attr.Value{}
+	if names != nil {
+		for _, n := range *names {
+			values = append(values, types.StringValue(n))
+		}
+	}
+	return types.SetValueMust(types.StringType, values)
+}
+
 // refreshed keeps m, as written, while Tex holds the spec it says. The
 // project is compared apart (agentResource.project), so that one made again
-// elsewhere changes nothing else.
+// elsewhere changes nothing else. What the agent also reads is read on its
+// own, as it may change outside a configuration that does not say it.
 func (m agentModel) refreshed(a tex.Agent) agentModel {
 	was, is := m.spec(), a.Spec
 	was.Project, is.Project = "", ""
+	was.AlsoReads, is.AlsoReads = nil, nil
 	if was.Equal(is) {
 		m.Project = projectOf(a.Spec)
 		m.Version = types.Int64Value(a.Version)
+		m.AlsoReads = alsoReadsSet(a.Spec.AlsoReads)
 		return m
 	}
 	return canonicalModel(a)

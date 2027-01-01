@@ -61,8 +61,14 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				Computed:    true,
 			},
 			"knowledge_base": schema.StringAttribute{
-				Description: "The tex_knowledge_base this agent reads, usually `tex_knowledge_base.<name>.name`. Tex refuses the apply if no such knowledge base exists.",
+				Description: "The agent's main tex_knowledge_base, which it reads and which learns from its runs, usually `tex_knowledge_base.<name>.name`. Tex refuses the apply if no such knowledge base exists.",
 				Optional:    true,
+			},
+			"also_reads": schema.SetAttribute{
+				Description: "Up to eight other knowledge bases the agent reads and never writes, usually `[tex_knowledge_base.<name>.name]`. What it learns from one can end up in its knowledge_base, which it needs to have. Unset, Tex keeps the ones the agent has, such as those picked in the console; an empty list is none. To delete a knowledge base listed here, first apply a list without it.",
+				ElementType: types.StringType,
+				Optional:    true,
+				Computed:    true,
 			},
 			"allowed_message_senders": schema.ListAttribute{
 				Description: "Who may message this agent: roles, usually `tex_role.<name>.name`, whose members may start it, reply to it, answer its questions, allow or deny its held tool calls and stop it; and agents, as `agent:<name>`, which may give it work with Tex's add_tasks tool. Its admins always may, and member names everyone in the org. Unset, every member may message it and no agent may, only admins allow its held calls, and admins are told of its asks; set, only those named and admins may, so a list of agents alone leaves its people to the admins. An agent that asks for a report when the work ends must name, in its own list, the agent doing it. Tex refuses the apply if the org has no such role.",
@@ -70,7 +76,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				Optional:    true,
 			},
 			"project": schema.StringAttribute{
-				Description: "The project the agent is in, by its name in Tex or its id. Unset, a new agent is in General, and the attribute holds the project the agent is in, or nothing for General. An agent stays in the project it was made in: Tex refuses a plan that names another. Agents give each other work only within a project. Tex refuses the apply if the org has no such project, or if the project does not have a tool or the knowledge base the agent uses.",
+				Description: "The project the agent is in, by its name in Tex or its id. Unset, a new agent is in General, and the attribute holds the project the agent is in, or nothing for General. An agent stays in the project it was made in: Tex refuses a plan that names another. Agents give each other work only within a project. Tex refuses the apply if the org has no such project, or if the project does not have a tool or a knowledge base the agent uses.",
 				Optional:    true,
 				Computed:    true,
 				Validators:  []validator.String{notEmpty{}},
@@ -388,6 +394,9 @@ func (r *agentResource) put(ctx context.Context, m agentModel, state *tfsdk.Stat
 	}
 	m.Version = types.Int64Value(a.Version)
 	m.Harness = types.StringValue(a.Spec.Harness)
+	if m.AlsoReads.IsUnknown() {
+		m.AlsoReads = alsoReadsSet(a.Spec.AlsoReads)
+	}
 	if m.Project.IsNull() || m.Project.IsUnknown() {
 		m.Project = projectOf(a.Spec)
 	}

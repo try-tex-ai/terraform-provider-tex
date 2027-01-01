@@ -159,6 +159,14 @@ func (f *fakeGlen) putAgent(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, fmt.Sprintf("invalid agent spec: agent %s names knowledge base %s, which does not exist", spec.Agent, *knowledge_base))
 		return
 	}
+	if spec.AlsoReads != nil {
+		for _, other := range *spec.AlsoReads {
+			if !f.liveKnowledgeBase(other) {
+				fail(w, http.StatusBadRequest, fmt.Sprintf("invalid agent spec: agent %s also reads knowledge base %s, which does not exist", spec.Agent, other))
+				return
+			}
+		}
+	}
 	if msg := f.missingRoles(spec); msg != "" {
 		fail(w, http.StatusBadRequest, msg)
 		return
@@ -184,6 +192,20 @@ func (f *fakeGlen) putAgent(w http.ResponseWriter, r *http.Request) {
 		if a.version > 0 && !a.deleted {
 			spec.Project = was
 		}
+	}
+	// Left out, the agent keeps what it also reads; none is left out of the answer.
+	if spec.AlsoReads == nil && !a.deleted {
+		spec.AlsoReads = a.spec.AlsoReads
+		// But not one that is its main one now, nor any without a main one.
+		if spec.AlsoReads != nil {
+			kept := slices.DeleteFunc(slices.Clone(*spec.AlsoReads), func(o string) bool {
+				return spec.KnowledgeBase == nil || o == *spec.KnowledgeBase
+			})
+			spec.AlsoReads = &kept
+		}
+	}
+	if spec.AlsoReads != nil && len(*spec.AlsoReads) == 0 {
+		spec.AlsoReads = nil
 	}
 	if a.deleted || a.version == 0 || !a.spec.Equal(spec) {
 		a.version++

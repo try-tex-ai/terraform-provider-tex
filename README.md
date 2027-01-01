@@ -112,8 +112,9 @@ resource "tex_agent" "alert_triage" {
 | `budget` | Block. `tokens_per_session`, `sessions_per_day`, `max_turns` (the turns a session takes before a person gives it more, and the model steps one turn may take; unset, a session has no turn limit and one turn takes at most 200 steps; Codex has no limit on steps) and `dollars_per_day` (what the agent's sessions of the last 24 hours may cost before its next tasks wait). |
 | `queue` | Block. `at_once`: how many of the agent's tasks run at once. `attempts`: how many times a task is tried when its run breaks after the model has answered; once when unset. `events_wait`: how long a webhook's event waits before Tex drops it, such as `12h`; 24h when unset. |
 | `notify` | Block. `email`, a block: `to`, required, the org members Tex emails, by their sign-in address, usually `tex_member.<name>.email`; and `on`, what it emails them on, each at most once: `finished` (a session settled done, with no ask open), `failed` (a session failed, not stopped by a budget) and `needs_you` (it asked, Tex held one of its calls, or a budget stopped it). Unset, Tex emails no one. Tex refuses an address that is not a member's. `slack`, a block: `channel`, required, the id of the channel its questions and held calls are posted to; `on`, `finished` and `failed`, to post those too; and `post_to`, up to 20 channels the agent may post to itself, each `{ channel, about }`. |
-| `knowledge_base` | The knowledge base the agent reads, usually `tex_knowledge_base.<name>.name`. |
-| `project` | Optional. The project the agent is in, by its name in Tex or its id. Unset, a new agent is in General, and the attribute holds the project the agent is in, or nothing for General. An agent stays in the project it was made in: Tex refuses a plan that names another. Agents give each other work only within a project. Tex refuses the apply if the org has no such project, or if the project does not have a tool or the knowledge base the agent uses. |
+| `knowledge_base` | The agent's main knowledge base, which it reads and which learns from its runs, usually `tex_knowledge_base.<name>.name`. |
+| `also_reads` | Up to eight other knowledge bases the agent reads and never writes. What it learns from one can end up in its `knowledge_base`, which it needs to have. Unset, Tex keeps the ones the agent has, such as those picked in the console; an empty list is none. |
+| `project` | Optional. The project the agent is in, by its name in Tex or its id. Unset, a new agent is in General, and the attribute holds the project the agent is in, or nothing for General. An agent stays in the project it was made in: Tex refuses a plan that names another. Agents give each other work only within a project. Tex refuses the apply if the org has no such project, or if the project does not have a tool or a knowledge base the agent uses. |
 | `skill` | Repeated block. A skill the agent's sessions can load: `name`, the skill's dir name; `files`, its text files by path, `SKILL.md` among them; `files_base64`, its other files; and `executable`, the paths a session may run directly. See [Give an agent skills](#give-an-agent-skills). |
 | `version` | Computed. The agent's version in Tex. |
 
@@ -219,8 +220,8 @@ resource "tex_agent" "alert_triage" {
 A new knowledge base starts with an empty `index.md`. Plan, refresh and import work as for
 agents: `terraform import tex_knowledge_base.secops secops`.
 
-At plan, Tex checks only that an agent's `knowledge_base` is a knowledge
-base name, so the first plan of a new knowledge base and its agents works.
+At plan, Tex checks only that an agent's `knowledge_base` and `also_reads`
+are knowledge base names, so the first plan of a new knowledge base and its agents works.
 At apply, Tex refuses an agent whose knowledge base does not exist.
 Terraform creates the knowledge base before the agents that reference it.
 
@@ -229,6 +230,8 @@ apply fails with Tex's message naming those agents. `terraform destroy`
 deletes the agents first, because they reference the knowledge base. An
 agent that names the knowledge base as a plain string, or one made outside
 this configuration, has no such reference, so change or delete it first.
+To delete one that an agent also reads, first apply an `also_reads` without
+it (`[]` for none), then remove the knowledge base in a second apply.
 
 ### Seed a knowledge base
 
