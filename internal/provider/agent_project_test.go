@@ -19,7 +19,7 @@ import (
 	"github.com/try-tex-ai/terraform-provider-tex/internal/tex"
 )
 
-// withProjects gives b's org two projects: General, called Home, and
+// withProjects gives b's org the projects General, called Home, and
 // Security, whose id it answers.
 func (b backend) withProjects(t *testing.T) string {
 	if !b.real {
@@ -29,15 +29,6 @@ func (b backend) withProjects(t *testing.T) string {
 	}
 	b.send(t, http.MethodPut, "/v1/projects/general", `{"name": "Home"}`)
 	return b.send(t, http.MethodPost, "/v1/projects", `{"name": "Security"}`).ID
-}
-
-func (b backend) captainsOff(t *testing.T) {
-	if !b.real {
-		v, _ := fakes.Load(b.url)
-		v.(*fakeGlen).captainsOff = true
-		return
-	}
-	t.Skip("a deployment's captains go off by its config")
 }
 
 // send is a call of the real Tex's API that the provider does not make.
@@ -173,17 +164,21 @@ func TestAnAgentsProjectReadsBackAsWrittenAndNeverChanges(t *testing.T) {
 	}
 }
 
-// With the org's captains off Tex lists no project, and a file that names
+// A Tex run with its captains off finds no project, and a file that names
 // one still plans no change.
 func TestAnAgentsProjectOutlivesTheCaptains(t *testing.T) {
 	t.Parallel()
-	eachBackend(t, func(t *testing.T, b backend) {
-		config := b.config(triageIn(b.withProjects(t), "one"))
-		b.test(t, resource.TestCase{Steps: []resource.TestStep{
-			{Config: config},
-			{PreConfig: func() { b.captainsOff(t) }, Config: config, ConfigPlanChecks: noChange()},
-		}})
-	})
+	key := randomKey(t)
+	b := newBackend(startFake(t, key), key, false)
+	config := b.config(triageIn(b.withProjects(t), "one"))
+	off := func() {
+		v, _ := fakes.Load(b.url)
+		v.(*fakeGlen).captainsOff = true
+	}
+	b.test(t, resource.TestCase{Steps: []resource.TestStep{
+		{Config: config},
+		{PreConfig: off, Config: config, ConfigPlanChecks: noChange()},
+	}})
 }
 
 func TestAnEmptyProjectIsRefused(t *testing.T) {

@@ -201,7 +201,7 @@ func TestAgentDriftShowsInPlan(t *testing.T) {
 				{Config: config},
 				{
 					PreConfig: func() {
-						if _, err := b.api.PutAgent(context.Background(), triageSpec("someone-elses-model", "# Alert triage\n")); err != nil {
+						if _, err := b.api.PutAgent(context.Background(), triageSpec("claude-sonnet-5-6", "# Alert triage\n")); err != nil {
 							t.Fatal(err)
 						}
 					},
