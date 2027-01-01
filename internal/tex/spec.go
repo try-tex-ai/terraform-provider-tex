@@ -186,8 +186,10 @@ type KnowledgeBaseSpec struct {
 }
 
 type Curator struct {
-	Model        string `json:"model"`
-	TokensPerDay int64  `json:"tokens_per_day"`
+	Model string `json:"model"`
+	// Each limit is left out when unset, as Tex writes it.
+	TokensPerDay  *int64 `json:"tokens_per_day,omitempty"`
+	TokensPerTurn *int64 `json:"tokens_per_turn,omitempty"`
 }
 
 type KnowledgeBase struct {

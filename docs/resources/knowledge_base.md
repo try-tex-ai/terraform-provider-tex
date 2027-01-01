@@ -56,7 +56,11 @@ resource "tex_agent" "alert_triage" {
 Required:
 
 - `model` (String) The model the curator runs on.
-- `tokens_per_day` (Number) The curator's daily token budget, at least 1. Cache reads count at a tenth of their tokens.
+
+Optional:
+
+- `tokens_per_day` (Number) What the curator may spend in a day, at least 1. Unset, no day has a limit. Cache reads count at a tenth of their tokens.
+- `tokens_per_turn` (Number) What one turn of the curator may spend, at least 1, counted as tokens_per_day is. Unset, a turn has no token limit.
 
 ## Import
 

@@ -40,7 +40,7 @@ func secopsSpec(guidance string) tex.KnowledgeBaseSpec {
 		Name:        "secops",
 		Description: secopsDescription,
 		Guidance:    &guidance,
-		Curator:     tex.Curator{Model: "claude-opus-5-5", TokensPerDay: 2000000},
+		Curator:     tex.Curator{Model: "claude-opus-5-5", TokensPerDay: ptr(int64(2000000))},
 	}
 }
 
@@ -215,6 +215,40 @@ resource "tex_knowledge_base" "secops" {
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
 				},
 			}},
+		})
+	})
+}
+
+func TestKnowledgeBaseCuratorLimitsAreOptional(t *testing.T) {
+	t.Parallel()
+	eachBackend(t, func(t *testing.T, b backend) {
+		config := func(limits string) string {
+			return b.config(`
+resource "tex_knowledge_base" "free" {
+  name        = "free"
+  description = "x"
+  curator {
+    model = "claude-opus-5-5"
+    ` + limits + `
+  }
+}
+`)
+		}
+		const at = "tex_knowledge_base.free"
+		b.test(t, resource.TestCase{
+			Steps: []resource.TestStep{
+				{
+					Config: config("tokens_per_day = 2000000\n    tokens_per_turn = 500000"),
+					Check:  resource.TestCheckResourceAttr(at, "curator.tokens_per_turn", "500000"),
+				},
+				{
+					Config: config(""),
+					Check: resource.ComposeTestCheckFunc(
+						resource.TestCheckNoResourceAttr(at, "curator.tokens_per_day"),
+						resource.TestCheckNoResourceAttr(at, "curator.tokens_per_turn"),
+					),
+				},
+			},
 		})
 	})
 }

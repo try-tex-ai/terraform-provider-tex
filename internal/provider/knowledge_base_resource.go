@@ -26,8 +26,9 @@ type knowledgeBaseModel struct {
 }
 
 type curatorModel struct {
-	Model        types.String `tfsdk:"model"`
-	TokensPerDay types.Int64  `tfsdk:"tokens_per_day"`
+	Model         types.String `tfsdk:"model"`
+	TokensPerDay  types.Int64  `tfsdk:"tokens_per_day"`
+	TokensPerTurn types.Int64  `tfsdk:"tokens_per_turn"`
 }
 
 func (m knowledgeBaseModel) spec() tex.KnowledgeBaseSpec {
@@ -37,7 +38,7 @@ func (m knowledgeBaseModel) spec() tex.KnowledgeBaseSpec {
 		Guidance:    m.Guidance.ValueStringPointer(),
 	}
 	if m.Curator != nil {
-		s.Curator = tex.Curator{Model: m.Curator.Model.ValueString(), TokensPerDay: m.Curator.TokensPerDay.ValueInt64()}
+		s.Curator = tex.Curator{Model: m.Curator.Model.ValueString(), TokensPerDay: m.Curator.TokensPerDay.ValueInt64Pointer(), TokensPerTurn: m.Curator.TokensPerTurn.ValueInt64Pointer()}
 	}
 	return s
 }
@@ -48,8 +49,9 @@ func knowledgeBaseModelOf(w tex.KnowledgeBase) knowledgeBaseModel {
 		Description: types.StringValue(w.Spec.Description),
 		Guidance:    types.StringPointerValue(w.Spec.Guidance),
 		Curator: &curatorModel{
-			Model:        types.StringValue(w.Spec.Curator.Model),
-			TokensPerDay: types.Int64Value(w.Spec.Curator.TokensPerDay),
+			Model:         types.StringValue(w.Spec.Curator.Model),
+			TokensPerDay:  types.Int64PointerValue(w.Spec.Curator.TokensPerDay),
+			TokensPerTurn: types.Int64PointerValue(w.Spec.Curator.TokensPerTurn),
 		},
 		Seed:    types.MapNull(types.StringType),
 		Version: types.Int64Value(w.Version),
@@ -110,8 +112,9 @@ func (r *knowledgeBaseResource) Schema(_ context.Context, _ resource.SchemaReque
 			"curator": schema.SingleNestedBlock{
 				Description: "The curator Tex runs for this knowledge base. Required.",
 				Attributes: map[string]schema.Attribute{
-					"model":          schema.StringAttribute{Description: "The model the curator runs on.", Required: true},
-					"tokens_per_day": schema.Int64Attribute{Description: "The curator's daily token budget, at least 1. Cache reads count at a tenth of their tokens.", Required: true},
+					"model":           schema.StringAttribute{Description: "The model the curator runs on.", Required: true},
+					"tokens_per_day":  schema.Int64Attribute{Description: "What the curator may spend in a day, at least 1. Unset, no day has a limit. Cache reads count at a tenth of their tokens.", Optional: true},
+					"tokens_per_turn": schema.Int64Attribute{Description: "What one turn of the curator may spend, at least 1, counted as tokens_per_day is. Unset, a turn has no token limit.", Optional: true},
 				},
 			},
 		},
@@ -127,7 +130,7 @@ func (r *knowledgeBaseResource) ValidateConfig(ctx context.Context, req resource
 	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("curator"), &curator)...)
 	if curator.IsNull() {
 		resp.Diagnostics.AddAttributeError(path.Root("curator"), "Missing curator block",
-			"A tex_knowledge_base needs a curator block that sets model and tokens_per_day.")
+			"A tex_knowledge_base needs a curator block that sets model.")
 	}
 }
 

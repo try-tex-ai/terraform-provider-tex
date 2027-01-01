@@ -361,7 +361,7 @@ func readKnowledgeBase(w http.ResponseWriter, r *http.Request) (tex.KnowledgeBas
 		msg = "description must be set"
 	case strings.TrimSpace(spec.Curator.Model) == "":
 		msg = "curator.model must be set"
-	case spec.Curator.TokensPerDay < 1:
+	case spec.Curator.TokensPerDay != nil && *spec.Curator.TokensPerDay < 1:
 		msg = "curator.tokens_per_day must be at least 1"
 	}
 	if msg != "" {
