@@ -256,22 +256,26 @@ resource "tex_knowledge_base" "free" {
 func TestKnowledgeBaseGlenRefusesAtPlan(t *testing.T) {
 	t.Parallel()
 	eachBackend(t, func(t *testing.T, b backend) {
-		b.test(t, resource.TestCase{
-			Steps: []resource.TestStep{{
+		refuses := func(limit, says string) resource.TestStep {
+			return resource.TestStep{
 				Config: b.config(`
 resource "tex_knowledge_base" "broke" {
   name        = "broke"
   description = "x"
   curator {
-    model          = "claude-opus-5-5"
-    tokens_per_day = 0
+    model = "claude-opus-5-5"
+    ` + limit + `
   }
 }
 `),
 				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`curator.tokens_per_day must be at least 1`),
-			}},
-		})
+				ExpectError: regexp.MustCompile(says),
+			}
+		}
+		b.test(t, resource.TestCase{Steps: []resource.TestStep{
+			refuses("tokens_per_day = 0", `curator.tokens_per_day must be at least 1`),
+			refuses("tokens_per_turn = 199999", `curator.tokens_per_turn\s+must\s+be\s+at\s+least\s+200000`),
+		}})
 	})
 }
 

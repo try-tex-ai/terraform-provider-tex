@@ -60,7 +60,7 @@ Required:
 Optional:
 
 - `tokens_per_day` (Number) What the curator may spend in a day, at least 1. Unset, no day has a limit. Cache reads count at a tenth of their tokens.
-- `tokens_per_turn` (Number) What one turn of the curator may spend, at least 1, counted as tokens_per_day is. Unset, a turn has no token limit.
+- `tokens_per_turn` (Number) What one turn of the curator may spend, at least 200,000, counted as tokens_per_day is. Unset, a turn has no token limit.
 
 ## Import
 

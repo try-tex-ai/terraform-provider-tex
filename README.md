@@ -226,7 +226,7 @@ resource "tex_agent" "alert_triage" {
 | `name` | Required. Kebab-case. Changing it replaces the knowledge base. Knowledge base names and agent names are separate. |
 | `description` | Required, not blank. What the knowledge base is for. The console shows it and the curator reads it. |
 | `guidance` | Optional. Your team's direction to the curator, such as "one page per host group". |
-| `curator` | Required block. `model`, and two optional limits, `tokens_per_day` and `tokens_per_turn` (each at least 1). Left out, the curator has no such limit. A limit counts cache reads at a tenth of their tokens. |
+| `curator` | Required block. `model`, and two optional limits, `tokens_per_day` (at least 1) and `tokens_per_turn` (at least 200,000). Left out, the curator has no such limit. A limit counts cache reads at a tenth of their tokens. |
 | `seed` | Optional. Starting pages, Markdown by path. See [Seed a knowledge base](#seed-a-knowledge-base). |
 | `version` | Computed. The knowledge base's version in Tex. |
 

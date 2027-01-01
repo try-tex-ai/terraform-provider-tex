@@ -427,6 +427,8 @@ func readKnowledgeBase(w http.ResponseWriter, r *http.Request) (tex.KnowledgeBas
 		msg = "curator.model must be set"
 	case spec.Curator.TokensPerDay != nil && *spec.Curator.TokensPerDay < 1:
 		msg = "curator.tokens_per_day must be at least 1"
+	case spec.Curator.TokensPerTurn != nil && *spec.Curator.TokensPerTurn < 200_000:
+		msg = "curator.tokens_per_turn must be at least 200000"
 	}
 	if msg != "" {
 		fail(w, http.StatusBadRequest, "invalid knowledge base spec: "+msg)

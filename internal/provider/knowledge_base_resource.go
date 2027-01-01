@@ -114,7 +114,7 @@ func (r *knowledgeBaseResource) Schema(_ context.Context, _ resource.SchemaReque
 				Attributes: map[string]schema.Attribute{
 					"model":           schema.StringAttribute{Description: "The model the curator runs on.", Required: true},
 					"tokens_per_day":  schema.Int64Attribute{Description: "What the curator may spend in a day, at least 1. Unset, no day has a limit. Cache reads count at a tenth of their tokens.", Optional: true},
-					"tokens_per_turn": schema.Int64Attribute{Description: "What one turn of the curator may spend, at least 1, counted as tokens_per_day is. Unset, a turn has no token limit.", Optional: true},
+					"tokens_per_turn": schema.Int64Attribute{Description: "What one turn of the curator may spend, at least 200,000, counted as tokens_per_day is. Unset, a turn has no token limit.", Optional: true},
 				},
 			},
 		},
