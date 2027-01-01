@@ -9,8 +9,9 @@ people a `tex_member`, each of its own roles a `tex_role`, each policy
 on a tool's function a `tex_tool_policy`, the org's model keys
 `tex_model_key`, whether OpenRouter's hosts may keep its data
 `tex_openrouter_kept_data`, its webhooks' secrets `tex_github_webhook_secret`,
-`tex_stripe_webhook_secret` and `tex_signed_webhook_secret`, and its
-auto refill `tex_auto_refill`.
+`tex_stripe_webhook_secret` and `tex_signed_webhook_secret`, its
+auto refill `tex_auto_refill`, and the GitHub repositories a project uses
+`tex_project_repositories`.
 `terraform plan` shows what would change, and `terraform apply` changes
 it through Tex's admin API.
 
@@ -587,6 +588,34 @@ resource puts the function back on its tool's default, or an agent's on
 the org's. `terraform import tex_tool_policy.close_ticket
 tickets/close_ticket` brings in a policy set in the console, and
 `tickets/close_ticket@<agent>` one agent's.
+
+## Give a project GitHub repositories
+
+The repositories that one project's agents use through Tex's GitHub App. An
+owner of the GitHub account first connects it in the console, in Settings
+under GitHub, and ticks what the org may use; a project gets some of those.
+The project is made in Tex. The provider's token must be an admin's.
+
+```hcl
+resource "tex_project_repositories" "security" {
+  project = "Security"
+  read    = ["acme/docs"]
+  write   = ["acme/api"]
+}
+```
+
+| Attribute | Notes |
+|---|---|
+| `project` | Required: the project's name in Tex, or its id, which outlives a new name. `general` is the one every org starts with. Naming another project takes them from the old one. |
+| `read` | The repositories its agents only read, each as `owner/name`. |
+| `write` | Those they read, push branches to, and open and merge pull requests in. Tex refuses one the org only reads. |
+| `project_id` | Computed: the project's id. |
+
+These are all the project uses: one added in the console shows as a change.
+Declare one resource for a project. Destroying it leaves the project with no
+repositories. `terraform import tex_project_repositories.security Security`
+brings in what a project uses. GitHub shares commits among a repository and its
+forks, so agents that read one may be able to read the others.
 
 ## Set the GitHub webhook secret
 

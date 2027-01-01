@@ -44,6 +44,12 @@ type fakeGlen struct {
 	// The captains went off after projects were made: none is found, and an
 	// agent stays in its own.
 	captainsOff bool
+	// What each project uses of GitHub, and the most a project may do with
+	// each repository the org has: nil until an admin ticks one.
+	repositories    map[string][]tex.Repository
+	orgRepositories map[string]string
+	// The projects that were archived.
+	archived map[string]bool
 }
 
 type fakeKnowledgeBase struct {
@@ -64,7 +70,7 @@ type fakeAgent struct {
 }
 
 func startFake(t *testing.T, adminKey string) string {
-	f := &fakeGlen{adminKey: adminKey, agents: map[string]*fakeAgent{}, knowledge_bases: map[string]*fakeKnowledgeBase{}, tools: map[string]*fakeTool{}, feeds: map[string]*fakeFeed{}, members: map[string]*fakeMember{}, roles: map[string]*fakeRole{}, credentials: map[string]string{}, modelKeys: map[string]string{}, autoRefill: defaultAutoRefill, policies: map[policyKey]tex.ToolPolicy{}, webhookSecrets: map[string]string{}, projects: map[string]string{}}
+	f := &fakeGlen{adminKey: adminKey, agents: map[string]*fakeAgent{}, knowledge_bases: map[string]*fakeKnowledgeBase{}, tools: map[string]*fakeTool{}, feeds: map[string]*fakeFeed{}, members: map[string]*fakeMember{}, roles: map[string]*fakeRole{}, credentials: map[string]string{}, modelKeys: map[string]string{}, autoRefill: defaultAutoRefill, policies: map[policyKey]tex.ToolPolicy{}, webhookSecrets: map[string]string{}, projects: map[string]string{}, repositories: map[string][]tex.Repository{}, archived: map[string]bool{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/validate/agent", f.validate)
 	mux.HandleFunc("GET /v1/agents/{name}", f.getAgent)
@@ -94,6 +100,7 @@ func startFake(t *testing.T, adminKey string) string {
 	f.roleRoutes(mux)
 	f.feedRoutes(mux)
 	f.billingRoutes(mux)
+	f.repositoryRoutes(mux)
 	srv := httptest.NewServer(f.auth(mux))
 	fakes.Store(srv.URL, f)
 	t.Cleanup(srv.Close)
