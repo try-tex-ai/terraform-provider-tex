@@ -39,7 +39,7 @@ func (b backend) send(t *testing.T, method, path, body string) (out tex.Project)
 	}
 	req.Header.Set("Authorization", "Bearer "+b.key)
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := ownHTTP.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}

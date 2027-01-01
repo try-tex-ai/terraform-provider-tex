@@ -40,3 +40,12 @@ func TestWritesSayTerraformManagesThem(t *testing.T) {
 		}
 	}
 }
+
+// Tests run at once, each with a server of its own, and closing one closes
+// http.DefaultTransport's idle connections under the others' requests.
+func TestAClientsConnectionsAreNotTheDefaultOnes(t *testing.T) {
+	got := NewClient("http://tex.test", "key").http.Transport
+	if got == nil || got == http.DefaultTransport {
+		t.Fatalf("the client shares its connections: %v", got)
+	}
+}

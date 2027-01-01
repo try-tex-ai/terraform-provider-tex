@@ -24,11 +24,15 @@ type Client struct {
 	http *http.Client
 }
 
+// Every client's connections. They are not http.DefaultTransport's, whose idle
+// ones a httptest.Server closes as it closes, under another test's request.
+var transport = http.DefaultTransport.(*http.Transport).Clone()
+
 func NewClient(baseURL, key string) *Client {
 	return &Client{
 		base: strings.TrimRight(baseURL, "/"),
 		key:  key,
-		http: &http.Client{Timeout: 30 * time.Second},
+		http: &http.Client{Timeout: 30 * time.Second, Transport: transport},
 	}
 }
 

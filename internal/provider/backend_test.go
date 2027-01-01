@@ -24,6 +24,10 @@ import (
 	"github.com/try-tex-ai/terraform-provider-tex/internal/tex"
 )
 
+// ownHTTP is for calls the provider does not make. Like the provider's own, its
+// connections are not the ones that closing any httptest.Server closes.
+var ownHTTP = &http.Client{Transport: http.DefaultTransport.(*http.Transport).Clone()}
+
 type backend struct {
 	url  string
 	key  string
