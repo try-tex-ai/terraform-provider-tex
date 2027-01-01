@@ -31,6 +31,10 @@ type AgentSpec struct {
 	// SKILL.md and the files beside it. Left out when none, as Tex
 	// writes it.
 	Skills []AgentSkill `json:"skills,omitempty"`
+	// Project is the project the agent is in, by name or id. Sent empty, a
+	// new agent is in General and any other stays where it is. Tex answers
+	// its name, and none for General.
+	Project string `json:"project,omitempty"`
 }
 
 // AgentSkill is one of an agent's skills: its files by path in the
@@ -157,6 +161,18 @@ type Queue struct {
 type Agent struct {
 	Version int64     `json:"version"`
 	Spec    AgentSpec `json:"spec"`
+	// Warnings are what Tex says of a save it made.
+	Warnings []string `json:"warnings,omitempty"`
+}
+
+// General is the id of the project every org starts with.
+const General = "general"
+
+// Project is one of the org's projects. An org has none while its captains
+// are off.
+type Project struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 type KnowledgeBaseSpec struct {

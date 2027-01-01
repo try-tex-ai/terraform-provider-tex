@@ -69,6 +69,12 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				ElementType: types.StringType,
 				Optional:    true,
 			},
+			"project": schema.StringAttribute{
+				Description: "The project the agent is in, by its name in Tex or its id. Unset, a new agent is in General, and the attribute holds the project the agent is in, or nothing for General. An agent stays in the project it was made in: Tex refuses a plan that names another. Agents give each other work only within a project. Tex refuses the apply if the org has no such project, or if the project does not have a tool or the knowledge base the agent uses.",
+				Optional:    true,
+				Computed:    true,
+				Validators:  []validator.String{notEmpty{}},
+			},
 			"version": schema.Int64Attribute{
 				Description: "The agent's version in Tex after the last apply or refresh.",
 				Computed:    true,
@@ -382,6 +388,12 @@ func (r *agentResource) put(ctx context.Context, m agentModel, state *tfsdk.Stat
 	}
 	m.Version = types.Int64Value(a.Version)
 	m.Harness = types.StringValue(a.Spec.Harness)
+	if m.Project.IsNull() || m.Project.IsUnknown() {
+		m.Project = projectOf(a.Spec)
+	}
+	if len(a.Warnings) > 0 {
+		diags.AddWarning("Tex saved agent "+m.Name.ValueString()+", and says", strings.Join(a.Warnings, " "))
+	}
 	diags.Append(state.Set(ctx, m)...)
 }
 
@@ -400,7 +412,46 @@ func (r *agentResource) Read(ctx context.Context, req resource.ReadRequest, resp
 		resp.Diagnostics.AddError("Reading agent "+m.Name.ValueString(), glenMessage(err))
 		return
 	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, m.refreshed(a))...)
+	now := m.refreshed(a)
+	now.Project, err = r.project(ctx, m.Project, a.Spec)
+	if err != nil {
+		resp.Diagnostics.AddError("Reading the project of agent "+m.Name.ValueString(), glenMessage(err))
+		return
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, now)...)
+}
+
+// project is what the state says of the project Tex answered in spec: was,
+// as written, while it names that project, and else the project Tex named.
+// Tex answers a project's name, and none for General, so an id and
+// General's own name are looked up. While the org's captains are off Tex
+// finds no project, and was stays: it cannot be told from another.
+func (r *agentResource) project(ctx context.Context, was types.String, spec tex.AgentSpec) (types.String, error) {
+	written, now := was.ValueString(), projectOf(spec)
+	if written == "" {
+		return now, nil
+	}
+	id, name := written, spec.Project
+	if name == "" {
+		now = types.StringValue(tex.General)
+		id, name = tex.General, written
+	}
+	if strings.EqualFold(written, now.ValueString()) {
+		return was, nil
+	}
+	if byID := strings.HasPrefix(written, "proj_"); byID != (id == written) {
+		return now, nil
+	}
+	p, err := r.client.GetProject(ctx, id)
+	switch {
+	case tex.IsNotFound(err):
+		return was, nil
+	case err != nil:
+		return was, err
+	case strings.EqualFold(p.Name, name):
+		return was, nil
+	}
+	return now, nil
 }
 
 func (r *agentResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -470,6 +521,20 @@ func (actsAs) ValidateString(_ context.Context, req validator.StringRequest, res
 			`as is "user", but an agent always uses a tool with its own account, whoever sent the message: write as = "agent", and an admin connects an account for the agent on the tool's page in the console.`)
 	default:
 		resp.Diagnostics.AddAttributeError(req.Path, "Invalid value", fmt.Sprintf("as is %q, which is not agent or service.", v))
+	}
+}
+
+// notEmpty refuses "", which Tex would take for unset and not read back: a
+// diff on every plan.
+type notEmpty struct{}
+
+func (notEmpty) Description(context.Context) string { return "not empty" }
+
+func (v notEmpty) MarkdownDescription(ctx context.Context) string { return v.Description(ctx) }
+
+func (notEmpty) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if !req.ConfigValue.IsNull() && !req.ConfigValue.IsUnknown() && req.ConfigValue.ValueString() == "" {
+		resp.Diagnostics.AddAttributeError(req.Path, "Empty value", "This is empty. Leave it out, or set it to null, for none.")
 	}
 }
 

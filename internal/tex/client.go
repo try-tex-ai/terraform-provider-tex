@@ -66,6 +66,12 @@ func (c *Client) DeleteAgent(ctx context.Context, name string) error {
 	return c.do(ctx, http.MethodDelete, "/v1/agents/"+url.PathEscape(name), nil, nil)
 }
 
+func (c *Client) GetProject(ctx context.Context, id string) (Project, error) {
+	var p Project
+	err := c.do(ctx, http.MethodGet, "/v1/projects/"+url.PathEscape(id), nil, &p)
+	return p, err
+}
+
 func (c *Client) ValidateKnowledgeBase(ctx context.Context, spec KnowledgeBaseSpec) error {
 	return c.do(ctx, http.MethodPost, "/v1/validate/knowledge_base", spec, nil)
 }

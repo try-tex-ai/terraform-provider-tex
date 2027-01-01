@@ -21,6 +21,7 @@ type agentModel struct {
 	AllowedMessageSenders []string       `tfsdk:"allowed_message_senders"`
 	Notify                *notifyModel   `tfsdk:"notify"`
 	Skill                 []skillModel   `tfsdk:"skill"`
+	Project               types.String   `tfsdk:"project"`
 	Version               types.Int64    `tfsdk:"version"`
 }
 
@@ -91,8 +92,8 @@ type emailNotifyModel struct {
 	On []string `tfsdk:"on"`
 }
 
-// spec is the agent JSON m says. A harness that is unset, or unknown
-// until Tex answers, is left out, and Tex picks it.
+// spec is the agent JSON m says. A harness or project that is unset, or
+// unknown until Tex answers, is left out, and Tex picks it.
 func (m agentModel) spec() tex.AgentSpec {
 	s := tex.AgentSpec{
 		Agent:                 m.Name.ValueString(),
@@ -101,6 +102,7 @@ func (m agentModel) spec() tex.AgentSpec {
 		Model:                 m.Model.ValueString(),
 		KnowledgeBase:         m.KnowledgeBase.ValueStringPointer(),
 		AllowedMessageSenders: m.AllowedMessageSenders,
+		Project:               m.Project.ValueString(),
 	}
 	for _, t := range m.Trigger {
 		s.Trigger = append(s.Trigger, tex.Trigger{
@@ -175,6 +177,7 @@ func canonicalModel(a tex.Agent) agentModel {
 		Harness:               types.StringValue(s.Harness),
 		KnowledgeBase:         types.StringPointerValue(s.KnowledgeBase),
 		AllowedMessageSenders: nonEmpty(s.AllowedMessageSenders),
+		Project:               projectOf(s),
 		Version:               types.Int64Value(a.Version),
 	}
 	for _, t := range s.Trigger {
@@ -256,9 +259,23 @@ func canonicalModel(a tex.Agent) agentModel {
 	return m
 }
 
-// refreshed keeps m, as written, while Tex holds the spec it says.
+// projectOf is the project Tex answered, null for General, which it leaves
+// out.
+func projectOf(s tex.AgentSpec) types.String {
+	if s.Project == "" {
+		return types.StringNull()
+	}
+	return types.StringValue(s.Project)
+}
+
+// refreshed keeps m, as written, while Tex holds the spec it says. The
+// project is compared apart (agentResource.project), so that one made again
+// elsewhere changes nothing else.
 func (m agentModel) refreshed(a tex.Agent) agentModel {
-	if m.spec().Equal(a.Spec) {
+	was, is := m.spec(), a.Spec
+	was.Project, is.Project = "", ""
+	if was.Equal(is) {
+		m.Project = projectOf(a.Spec)
 		m.Version = types.Int64Value(a.Version)
 		return m
 	}

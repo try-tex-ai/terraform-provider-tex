@@ -36,6 +36,12 @@ type fakeGlen struct {
 	// by source (github, stripe, hook), absent when none is set.
 	policies       map[policyKey]tex.ToolPolicy
 	webhookSecrets map[string]string
+	// The org's projects besides General, whose name may change; none while
+	// its captains are off.
+	projects map[string]string
+	// The captains went off after projects were made: none is found, and an
+	// agent stays in its own.
+	captainsOff bool
 }
 
 type fakeKnowledgeBase struct {
@@ -56,12 +62,13 @@ type fakeAgent struct {
 }
 
 func startFake(t *testing.T, adminKey string) string {
-	f := &fakeGlen{adminKey: adminKey, agents: map[string]*fakeAgent{}, knowledge_bases: map[string]*fakeKnowledgeBase{}, tools: map[string]*fakeTool{}, feeds: map[string]*fakeFeed{}, members: map[string]*fakeMember{}, roles: map[string]*fakeRole{}, credentials: map[string]string{}, modelKeys: map[string]string{}, autoRefill: defaultAutoRefill, policies: map[policyKey]tex.ToolPolicy{}, webhookSecrets: map[string]string{}}
+	f := &fakeGlen{adminKey: adminKey, agents: map[string]*fakeAgent{}, knowledge_bases: map[string]*fakeKnowledgeBase{}, tools: map[string]*fakeTool{}, feeds: map[string]*fakeFeed{}, members: map[string]*fakeMember{}, roles: map[string]*fakeRole{}, credentials: map[string]string{}, modelKeys: map[string]string{}, autoRefill: defaultAutoRefill, policies: map[policyKey]tex.ToolPolicy{}, webhookSecrets: map[string]string{}, projects: map[string]string{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/validate/agent", f.validate)
 	mux.HandleFunc("GET /v1/agents/{name}", f.getAgent)
 	mux.HandleFunc("PUT /v1/agents/{name}", f.putAgent)
 	mux.HandleFunc("DELETE /v1/agents/{name}", f.deleteAgent)
+	mux.HandleFunc("GET /v1/projects/{id}", f.getProject)
 	mux.HandleFunc("POST /v1/validate/knowledge_base", f.validateKnowledgeBase)
 	mux.HandleFunc("GET /v1/knowledge-bases/{name}", f.getKnowledgeBase)
 	mux.HandleFunc("PUT /v1/knowledge-bases/{name}", f.putKnowledgeBase)
@@ -121,7 +128,7 @@ func (f *fakeGlen) getAgent(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusNotFound, "no such agent")
 		return
 	}
-	answer(w, tex.Agent{Version: a.version, Spec: a.spec})
+	answer(w, tex.Agent{Version: a.version, Spec: f.named(a.spec)})
 }
 
 func (f *fakeGlen) putAgent(w http.ResponseWriter, r *http.Request) {
@@ -160,11 +167,19 @@ func (f *fakeGlen) putAgent(w http.ResponseWriter, r *http.Request) {
 		a = &fakeAgent{}
 		f.agents[name] = a
 	}
+	was := a.spec.Project
+	spec.Project = f.projectID(spec.Project)
+	if spec.Project == "" {
+		spec.Project = tex.General
+		if a.version > 0 && !a.deleted {
+			spec.Project = was
+		}
+	}
 	if a.deleted || a.version == 0 || !a.spec.Equal(spec) {
 		a.version++
 		a.spec, a.deleted = spec, false
 	}
-	answer(w, tex.Agent{Version: a.version, Spec: a.spec})
+	answer(w, tex.Agent{Version: a.version, Spec: f.named(a.spec)})
 }
 
 func (f *fakeGlen) deleteAgent(w http.ResponseWriter, r *http.Request) {

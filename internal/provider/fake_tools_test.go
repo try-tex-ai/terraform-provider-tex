@@ -30,6 +30,12 @@ func (f *fakeGlen) agentRules(s tex.AgentSpec) string {
 	if msg := glenAgentRules(s); msg != "" {
 		return msg
 	}
+	if s.Project != "" && f.projectID(s.Project) == "" {
+		return fmt.Sprintf("project: the org has no project %q", s.Project)
+	}
+	if a := f.agents[s.Agent]; a != nil && !a.deleted && s.Project != "" && a.spec.Project != f.projectID(s.Project) {
+		return fmt.Sprintf("agent %s is in project %s, and an agent stays in the project it was made in: leave project out, or make a new agent in the other one", s.Agent, f.projects[a.spec.Project])
+	}
 	for i, m := range s.Tools.MCP {
 		if !validToolName(m.Server) || slices.ContainsFunc(s.Tools.MCP[:i], func(o tex.McpUse) bool { return o.Server == m.Server }) {
 			return fmt.Sprintf("tools.mcp %q must be a kebab-case server name, other than glen, named once", m.Server)
