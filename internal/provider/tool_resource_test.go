@@ -733,3 +733,51 @@ resource "tex_agent" "triage" {
 		})
 	})
 }
+
+func TestAgentOnlyTheseFunctionsRoundTrip(t *testing.T) {
+	t.Parallel()
+	eachBackend(t, func(t *testing.T, b backend) {
+		agent := func(only string) string {
+			return b.config(ticketsConfig("https://tickets.example/mcp") + fmt.Sprintf(`
+resource "tex_agent" "triage" {
+  name         = "alert-triage"
+  instructions = "# Alert triage\n"
+  model        = "claude-opus-5-5"
+
+  tools {
+    mcp = [{ server = tex_tool.tickets.name%s }]
+  }
+}
+`, only))
+		}
+		two := agent(`, only = ["search_tickets", "get_ticket"]`)
+		b.test(t, resource.TestCase{
+			CheckDestroy: resource.ComposeTestCheckFunc(b.agentGone("alert-triage"), b.toolsGone("tickets")),
+			Steps: []resource.TestStep{
+				{
+					Config: two,
+					Check:  b.glenHas(triageWithTools(tex.McpUse{Server: "tickets", Only: []string{"get_ticket", "search_tickets"}}), 1),
+				},
+				{
+					Config:           two,
+					ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()}},
+				},
+				{
+					ResourceName:                         triageAddr,
+					ImportState:                          true,
+					ImportStateId:                        "alert-triage",
+					ImportStateVerify:                    true,
+					ImportStateVerifyIdentifierAttribute: "name",
+				},
+				{
+					Config:      agent(`, only = []`),
+					ExpectError: regexp.MustCompile("Names nothing"),
+				},
+				{
+					Config: agent(""),
+					Check:  b.glenHas(triageWithTools(tex.McpUse{Server: "tickets"}), 2),
+				},
+			},
+		})
+	})
+}

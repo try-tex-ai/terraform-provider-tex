@@ -155,6 +155,14 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 									Optional:    true,
 									Validators:  []validator.Map{valuesOneOf(tex.ToolPolicies)},
 								},
+								"only": schema.SetAttribute{
+									Description: "The only functions of the tool this agent may call, by name. Tex refuses it every other, those the tool adds later included. Unset, it may call every one. " +
+										"An admin can also name the functions an agent may call on the tool's page in the console, and then it may call only those on both lists. " +
+										"Those it may call still get their policies. Tex refuses it, as it does policies, while a CLI tool of the same service the agent has sends every request with its credential.",
+									ElementType: types.StringType,
+									Optional:    true,
+									Validators:  []validator.Set{namesSome{}},
+								},
 							},
 						},
 					},
@@ -500,6 +508,20 @@ func (r *agentResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 
 func (r *agentResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughID(ctx, path.Root("name"), req, resp)
+}
+
+// namesSome checks that a set is left out or names something.
+type namesSome struct{}
+
+func (namesSome) Description(context.Context) string { return "left out, or names at least one" }
+
+func (v namesSome) MarkdownDescription(ctx context.Context) string { return v.Description(ctx) }
+
+func (namesSome) ValidateSet(_ context.Context, req validator.SetRequest, resp *validator.SetResponse) {
+	if s := req.ConfigValue; !s.IsNull() && !s.IsUnknown() && len(s.Elements()) == 0 {
+		resp.Diagnostics.AddAttributeError(req.Path, "Names nothing",
+			"An empty list would let the agent call nothing of the tool. Name the functions it may call, or leave the tool out.")
+	}
 }
 
 // valuesOneOf checks that each value of a map of strings is one of

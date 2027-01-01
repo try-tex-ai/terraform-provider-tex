@@ -39,10 +39,16 @@ func TestToolsAreWrittenAsGlenReadsThem(t *testing.T) {
 		{Server: "tickets"}, {Server: "notion", As: "user"}, {Server: "jira", As: "service", Policies: map[string]string{}},
 		{Server: "github", As: "agent", Policies: map[string]string{"merge_pull_request": "approve"}},
 		{Server: "pager", Policies: map[string]string{"resolve": "never"}},
+		{Server: "stripe", Only: []string{"search", "read"}},
 	}
 	got, _ = json.Marshal(uses)
-	if want := `["tickets",{"as":"user","server":"notion"},"jira",{"as":"agent","policies":{"merge_pull_request":"approve"},"server":"github"},{"policies":{"resolve":"never"},"server":"pager"}]`; string(got) != want {
+	if want := `["tickets",{"as":"user","server":"notion"},"jira",{"as":"agent","policies":{"merge_pull_request":"approve"},"server":"github"},{"policies":{"resolve":"never"},"server":"pager"},{"only":["read","search"],"server":"stripe"}]`; string(got) != want {
 		t.Errorf("wrote %s, want %s", got, want)
+	}
+	// Left out, Tex would read it as every function.
+	none, _ := json.Marshal(normalizedUses([]McpUse{{Server: "stripe", Only: []string{}}}))
+	if want := `[{"only":[],"server":"stripe"}]`; string(none) != want {
+		t.Errorf("wrote %s, want %s", none, want)
 	}
 	var read []McpUse
 	if err := json.Unmarshal(got, &read); err != nil {

@@ -11,7 +11,7 @@ import (
 
 // McpUse is one tools.mcp entry: a tool by name, whose connection its
 // calls use, and the functions it holds back for this agent. Tex writes
-// a service use with no policies as the bare name.
+// a service use that holds none back as the bare name.
 type McpUse struct {
 	Server string
 	// As is user, agent or service. Empty is service.
@@ -20,6 +20,9 @@ type McpUse struct {
 	// for a person's approval (approve) or never run (never), by name. Each
 	// is the stricter of it and the org's policy for the function.
 	Policies map[string]string
+	// Only are the only functions of the tool this agent may call; nil is
+	// every one. Tex refuses an empty one, so it is sent as it is.
+	Only []string
 }
 
 // ToolPolicies is every policy an agent's tools.mcp entry may set: an
@@ -28,7 +31,7 @@ var ToolPolicies = []string{"approve", "never"}
 
 func (m McpUse) MarshalJSON() ([]byte, error) {
 	service := m.As == "" || m.As == "service"
-	if service && len(m.Policies) == 0 {
+	if service && len(m.Policies) == 0 && m.Only == nil {
 		return json.Marshal(m.Server)
 	}
 	t := map[string]any{"server": m.Server}
@@ -37,6 +40,9 @@ func (m McpUse) MarshalJSON() ([]byte, error) {
 	}
 	if len(m.Policies) > 0 {
 		t["policies"] = m.Policies
+	}
+	if m.Only != nil {
+		t["only"] = sortedOnly(m.Only)
 	}
 	return json.Marshal(t)
 }
@@ -51,11 +57,12 @@ func (m *McpUse) UnmarshalJSON(b []byte) error {
 		Server   string            `json:"server"`
 		As       string            `json:"as"`
 		Policies map[string]string `json:"policies"`
+		Only     []string          `json:"only"`
 	}
 	if err := strict(b, &t); err != nil {
 		return err
 	}
-	m.Server, m.As, m.Policies = t.Server, t.As, t.Policies
+	m.Server, m.As, m.Policies, m.Only = t.Server, t.As, t.Policies, t.Only
 	if m.As == "service" {
 		m.As = ""
 	}
@@ -63,6 +70,14 @@ func (m *McpUse) UnmarshalJSON(b []byte) error {
 		m.Policies = nil
 	}
 	return nil
+}
+
+// sortedOnly is only in order, each function once. An empty one stays empty and
+// never nil, which Tex reads as every function.
+func sortedOnly(only []string) []string {
+	out := append([]string{}, only...)
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 func normalizedUses(uses []McpUse) []McpUse {
@@ -73,6 +88,9 @@ func normalizedUses(uses []McpUse) []McpUse {
 		}
 		if len(m.Policies) == 0 {
 			m.Policies = nil
+		}
+		if m.Only != nil {
+			m.Only = sortedOnly(m.Only)
 		}
 		out[i] = m
 	}

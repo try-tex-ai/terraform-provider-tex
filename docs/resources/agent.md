@@ -170,6 +170,7 @@ Required:
 Optional:
 
 - `as` (String) Whose account the tool's calls use: agent (the agent's own, which an admin connects on the tool's page in the console, and which every run uses, whoever or whatever started it) or service (the tool's own credential, or none). Unset is service. A tool people sign in to takes agent.
+- `only` (Set of String) The only functions of the tool this agent may call, by name. Tex refuses it every other, those the tool adds later included. Unset, it may call every one. An admin can also name the functions an agent may call on the tool's page in the console, and then it may call only those on both lists. Those it may call still get their policies. Tex refuses it, as it does policies, while a CLI tool of the same service the agent has sends every request with its credential.
 - `policies` (Map of String) The tool's functions this agent holds back, by function name: approve (a call waits for a person's approval in its session) or never (Tex refuses it). Each function gets the stricter of this and the org's policy, which admins set on the tool's page in the console, so an agent makes a function stricter, never looser. Tex refuses it while a CLI tool of the same service the agent has sends every request with its credential.
 
 

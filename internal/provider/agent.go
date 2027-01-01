@@ -51,6 +51,7 @@ type mcpUseModel struct {
 	Server   types.String      `tfsdk:"server"`
 	As       types.String      `tfsdk:"as"`
 	Policies map[string]string `tfsdk:"policies"`
+	Only     []string          `tfsdk:"only"`
 }
 
 type sandboxModel struct {
@@ -119,7 +120,7 @@ func (m agentModel) spec() tex.AgentSpec {
 	}
 	if m.Tools != nil {
 		for _, u := range m.Tools.MCP {
-			s.Tools.MCP = append(s.Tools.MCP, tex.McpUse{Server: u.Server.ValueString(), As: u.As.ValueString(), Policies: u.Policies})
+			s.Tools.MCP = append(s.Tools.MCP, tex.McpUse{Server: u.Server.ValueString(), As: u.As.ValueString(), Policies: u.Policies, Only: u.Only})
 		}
 	}
 	if m.Sandbox != nil {
@@ -201,7 +202,7 @@ func canonicalModel(a tex.Agent) agentModel {
 			if u.As != "" {
 				as = types.StringValue(u.As)
 			}
-			m.Tools.MCP = append(m.Tools.MCP, mcpUseModel{Server: types.StringValue(u.Server), As: as, Policies: u.Policies})
+			m.Tools.MCP = append(m.Tools.MCP, mcpUseModel{Server: types.StringValue(u.Server), As: as, Policies: u.Policies, Only: u.Only})
 		}
 	}
 	if sb := s.Sandbox; sb.Image != nil || len(sb.Egress) > 0 || sb.WebSearch || sb.Web != "" {
