@@ -169,7 +169,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				Attributes: map[string]schema.Attribute{
 					"tokens_per_session": count("Token limit per session."),
 					"sessions_per_day":   count("Session limit per day."),
-					"max_turns":          count("Turn limit per session."),
+					"max_turns":          count("The turns a session takes before a person gives it more, and the model steps one turn may take. Unset, a session has no turn limit and one turn takes at most 200 steps; Codex has no limit on steps."),
 					"dollars_per_day": schema.Float64Attribute{
 						Description: "What the agent's sessions of the last 24 hours may cost together, in dollars to the cent, before its next tasks wait in its queue.",
 						Optional:    true,

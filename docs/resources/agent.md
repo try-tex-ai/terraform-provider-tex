@@ -74,7 +74,7 @@ resource "tex_agent" "alert_triage" {
 Optional:
 
 - `dollars_per_day` (Number) What the agent's sessions of the last 24 hours may cost together, in dollars to the cent, before its next tasks wait in its queue.
-- `max_turns` (Number) Turn limit per session.
+- `max_turns` (Number) The turns a session takes before a person gives it more, and the model steps one turn may take. Unset, a session has no turn limit and one turn takes at most 200 steps; Codex has no limit on steps.
 - `sessions_per_day` (Number) Session limit per day.
 - `tokens_per_session` (Number) Token limit per session.
 
