@@ -171,7 +171,7 @@ Required:
 
 Optional:
 
-- `as` (String) Whose account the tool's calls use: agent (the agent's own, which an admin connects on the tool's page in the console, and which every run uses, whoever or whatever started it) or service (the tool's own credential, or none). Unset is service. A tool people sign in to takes agent.
+- `as` (String) Whose account the tool's calls use: agent (the account connected for the agent's project on the tool's page in the console, which every run uses, whoever or whatever started it) or service (the tool's own credential, or none). Unset is service. A tool people sign in to takes agent.
 - `only` (Set of String) The only functions of the tool this agent may call, by name. Tex refuses it every other, those the tool adds later included. Unset, it may call every one. An admin can also name the functions an agent may call on the tool's page in the console, and then it may call only those on both lists. Those it may call still get their policies. Tex refuses it, as it does policies, while a CLI tool of the same service the agent has sends every request with its credential.
 - `policies` (Map of String) The tool's functions this agent holds back, by function name: approve (a call waits for a person's approval in its session) or never (Tex refuses it). Each function gets the stricter of this and the org's policy, which admins set on the tool's page in the console, so an agent makes a function stricter, never looser. Tex refuses it while a CLI tool of the same service the agent has sends every request with its credential.
 
@@ -184,9 +184,9 @@ Optional:
 
 - `conversation` (List of String) A webhook trigger's conversation key: up to 4 JSON Pointers into the delivery's body, such as ["/repository/id", "/issue/number"]. A delivery whose values match an open conversation's joins its session instead of starting one; the conversation moves to a new session once that one has used its turn or token budget or was stopped. Unset: each delivery starts a session.
 - `feed` (String) A feed this Tex has, by name; the console's agent form lists them.
-- `mail` (String) Who may start the agent by mail to its own address, `<agent>.<org>@` the deployment's agents' domain: * for anyone, @example.com for a domain, or one address, in lower case. A domain or an address counts only when the mail passes DMARC. A mail starts a session, and each reply in its thread joins it.
+- `mail` (String) Who may start the agent by mail to its own address, `<agent>.<project>.<org>@` the deployment's agents' domain (an agent from before Tex named agents inside their project keeps `<agent>.<org>@`): * for anyone, @example.com for a domain, or one address, in lower case. A domain or an address counts only when the mail passes DMARC. A mail starts a session, and each reply in its thread joins it.
 - `schedule` (String) A five-field cron expression, UTC.
-- `slack` (String) A Slack channel's id, such as C0123ABCD: a top-level message there that mentions Tex's bot starts a session, which answers in the message's thread. Tex's Slack app must be added to the org and its bot invited to the channel.
+- `slack` (String) A Slack channel's id, such as C0123ABCD: a message there that mentions Tex's bot, at the top or in a thread, starts a session, which answers in that thread. Tex's Slack app must be added to the org and its bot invited to the channel.
 - `webhook` (String) `<source>:<event>`, such as github:pull_request.
 
 ## Import

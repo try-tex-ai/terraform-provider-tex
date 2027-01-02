@@ -3,12 +3,12 @@
 page_title: "tex_auto_refill Resource - Tex"
 subcategory: ""
 description: |-
-  The org's auto refill, as the console's Billing page sets it: when credit falls below below_cents, Tex pays amount_cents with the card saved at the last top-up, at most cap_cents in a calendar month (UTC). An org has one, so declare at most one. The provider's token must be an admin's. Destroying it leaves the org's auto refill as it is.
+  The org's auto refill, as the console's Billing page sets it: when credit falls below below_cents, Tex adds amount_cents of credit and charges the card saved at the last top-up for it, with the platform fee and tax, at most cap_cents in a calendar month (UTC), before tax. An org has one, so declare at most one. The provider's token must be an admin's. Destroying it leaves the org's auto refill as it is.
 ---
 
 # tex_auto_refill (Resource)
 
-The org's auto refill, as the console's Billing page sets it: when credit falls below below_cents, Tex pays amount_cents with the card saved at the last top-up, at most cap_cents in a calendar month (UTC). An org has one, so declare at most one. The provider's token must be an admin's. Destroying it leaves the org's auto refill as it is.
+The org's auto refill, as the console's Billing page sets it: when credit falls below below_cents, Tex adds amount_cents of credit and charges the card saved at the last top-up for it, with the platform fee and tax, at most cap_cents in a calendar month (UTC), before tax. An org has one, so declare at most one. The provider's token must be an admin's. Destroying it leaves the org's auto refill as it is.
 
 ## Example Usage
 
@@ -30,9 +30,9 @@ resource "tex_auto_refill" "org" {
 
 ### Optional
 
-- `amount_cents` (Number) What one refill pays before tax, in cents: 2000 to 100000. Defaults to 2000.
+- `amount_cents` (Number) The credit one refill adds, in cents: 500 to 100000. Defaults to 2000. The card also pays the platform fee (15% with no plan, 14% on Squadron, 13% on Fleet, 12% on Armada, at least $0.80) and tax.
 - `below_cents` (Number) Refill when the balance falls below this, in cents: 100 to 100000. Defaults to 500.
-- `cap_cents` (Number) The most refills pay before tax in a calendar month (UTC), in cents: at least one refill, up to 1000000. Defaults to 20000.
+- `cap_cents` (Number) The most refills cost in a calendar month (UTC), in cents, with the platform fee and before tax: at least one refill with its fee, up to 1000000. Defaults to 20000.
 
 ### Read-Only
 

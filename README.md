@@ -22,7 +22,7 @@ it through Tex's admin API.
 - Terraform 1.11 or later. The write-only `credential_wo` and `key_wo`
   arguments need it.
 - A personal API token of a Tex admin. Sign in to the console as a
-  member with the `admin` role, open Settings, and make one under API
+  member with the `admin` role, open Org settings, and make one under API
   tokens. Tex shows it once. The provider acts as that admin, so Tex
   records each change under their email. The token stops working when
   they revoke it or are no longer an admin.
@@ -34,7 +34,7 @@ terraform {
   required_providers {
     tex = {
       source  = "try-tex-ai/tex"
-      version = "~> 0.9"
+      version = "~> 0.11"
     }
   }
 }
@@ -49,7 +49,7 @@ Run `terraform init` to install the provider from the Terraform registry.
 
 | Setting | Environment variable | Notes |
 |---|---|---|
-| `url` | `TEX_URL`, or `GLEN_URL` | Tex's API, as the console's Settings shows it under API and Terraform. |
+| `url` | `TEX_URL`, or `GLEN_URL` | Tex's API, as the console's Org settings show it under API and Terraform. |
 | `api_key` | `TEX_API_KEY`, or `GLEN_API_KEY` | An admin's personal API token, `texpat_...`. Sensitive. |
 
 Terraform does not save provider settings in state, so the token can come
@@ -108,8 +108,8 @@ resource "tex_agent" "alert_triage" {
 | `instructions` | Required. The text, not a path; use `file()`. |
 | `model` | Required. |
 | `harness` | Optional, and best left unset: the model decides it. Tex picks it and the attribute holds Tex's choice: `claude-code` for a Claude model, `codex` for an OpenAI model, and for any other maker's the one Tex runs it on. If Tex moves an agent to another harness, an unset `harness` plans no change, and a pinned one that Tex no longer picks is refused. |
-| `trigger` | Repeated block. Each sets exactly one of `schedule` (five-field cron, UTC), `feed` (a feed's name, usually `tex_feed.<name>.name`, or one the deployment polls) `webhook` (`<source>:<event>`: `github:pull_request`, `stripe:invoice.payment_failed`, or `hook:<event>` for the signed webhook), `slack` (a Slack channel's id, such as `C0123ABCD`: a top-level message there that mentions Tex's bot starts a session, which answers in the message's thread; Tex's Slack app must be added to the org and its bot invited to the channel) and `mail` (who may start the agent by mail to its own address, `<agent>.<org>@` the deployment's agents' domain: `*` for anyone, `@example.com` for a domain, or one address; a domain or an address counts only when the mail passes DMARC, and each reply in a mail's thread joins its session). Messages need no trigger: any member can message any agent with their own token. A `webhook` trigger may also set `conversation`, up to 4 JSON Pointers into the delivery's body, such as `["/repository/id", "/issue/number"]`: a delivery whose values match an open conversation's joins its session instead of starting one, and the conversation moves to a new session once that one has used its turn or token budget or was stopped. |
-| `tools` | Block. `mcp`: the tools the agent uses, a list of `{ server, as, policies }`, where `server` is a tool's name, usually `tex_tool.<name>.name`, `as` is `agent`, the account an admin connects for the agent on the tool's page, or `service` (unset), the tool's own credential, and `policies` holds back the tool's functions for this agent, by function name: `approve` (a call waits for a person's approval in its session) or `never` (Tex refuses it). A function gets the stricter of the agent's policy and the org's, which admins set with `tex_tool_policy` or on the tool's page in the console, so an agent makes one stricter, never looser. Tex refuses a policy while a CLI tool of the same service that the agent has sends every request with its credential. See [Define a tool](#define-a-tool). |
+| `trigger` | Repeated block. Each sets exactly one of `schedule` (five-field cron, UTC), `feed` (a feed's name, usually `tex_feed.<name>.name`, or one the deployment polls) `webhook` (`<source>:<event>`: `github:pull_request`, `stripe:invoice.payment_failed`, or `hook:<event>` for the signed webhook), `slack` (a Slack channel's id, such as `C0123ABCD`: a message there that mentions Tex's bot, at the top or in a thread, starts a session, which answers in that thread; Tex's Slack app must be added to the org and its bot invited to the channel) and `mail` (who may start the agent by mail to its own address, `<agent>.<project>.<org>@` the deployment's agents' domain (an agent from before Tex named agents inside their project keeps `<agent>.<org>@`): `*` for anyone, `@example.com` for a domain, or one address; a domain or an address counts only when the mail passes DMARC, and each reply in a mail's thread joins its session). Messages need no trigger: anyone who has the agent's project can message it with their own token. A `webhook` trigger may also set `conversation`, up to 4 JSON Pointers into the delivery's body, such as `["/repository/id", "/issue/number"]`: a delivery whose values match an open conversation's joins its session instead of starting one, and the conversation moves to a new session once that one has used its turn or token budget or was stopped. |
+| `tools` | Block. `mcp`: the tools the agent uses, a list of `{ server, as, policies, only }`, where `server` is a tool's name, usually `tex_tool.<name>.name`, `as` is `agent`, the account connected for the agent's project on the tool's page, or `service` (unset), the tool's own credential, and `policies` holds back the tool's functions for this agent, by function name: `approve` (a call waits for a person's approval in its session) or `never` (Tex refuses it). A function gets the stricter of the agent's policy and the org's, which admins set with `tex_tool_policy` or on the tool's page in the console, so an agent makes one stricter, never looser. `only` names the only functions of the tool this agent may call. Tex refuses a policy while a CLI tool of the same service that the agent has sends every request with its credential. See [Define a tool](#define-a-tool). |
 | `sandbox` | Block. `image`: a container image for the sandbox. `egress`: the hosts the sandbox may connect to, besides Tex: a hostname such as `api.github.com`, or `*.` and a domain such as `*.githubusercontent.com`; unset, it reaches Tex only. `web_search`: the model provider's server-side web search, which runs at the provider, past the egress list; off when unset. `web`: `allowlist` or `open`; `open` adds Tex's web_fetch tool, which fetches outside the sandbox only URLs the session has already seen; `allowlist` when unset. |
 | `budget` | Block. `tokens_per_session`, `sessions_per_day`, `max_turns` (the turns a session takes before a person gives it more, and the model steps one turn may take; unset, a session has no turn limit and one turn takes at most 200 steps; Codex has no limit on steps) and `dollars_per_day` (what the agent's sessions of the last 24 hours may cost before its next tasks wait). |
 | `queue` | Block. `at_once`: how many of the agent's tasks run at once. `attempts`: how many times a task is tried when its run breaks after the model has answered; once when unset. `events_wait`: how long a webhook's event waits before Tex drops it, such as `12h`; 24h when unset. |
@@ -202,7 +202,7 @@ plan` shows Tex's message.
 
 A knowledge base is the files that the agents which name it read, at
 `/knowledge_base` in their sandboxes. Each knowledge base has one curator,
-which Tex runs, and the curator is its only writer.
+which Tex runs. The curator writes it, and people can edit its pages.
 
 ```hcl
 resource "tex_knowledge_base" "secops" {
@@ -429,7 +429,7 @@ resource "tex_agent" "alert_triage" {
 | `builtin` | One of Tex's own tools: `mail`, whose `send_mail` sends from each agent's own address and starts held for a person's Allow. |
 | `cli` | Block. A service the agents' CLIs call. Tex adds the connection's token to requests to its `hosts` outside the sandbox, so the token never enters it. `hosts` is a list of `{ host, auth, user, requests, others }`: `host` is one lowercase hostname, and `auth` is how the token is written, `bearer` (unset) or `basic` with `user` as the user. `requests`, when set, are the only requests the proxy sends on the host with the token, each `{ method, path }`. With `others` unset or `refuse`, any other gets Tex's 403, never reaches the service and is on the session refused; with `others = "anonymous"` it goes with no token at all. In a `path`, `*` matches within one segment and a final `**` the rest of the path. Paths compare without case, and one with an empty, `.` or `..` segment, or a character other than a letter, a digit and `-._~+,=:@`, is named by no rule. `allow` lists hosts the sandbox reaches untouched, such as `*.githubusercontent.com`. `env` sets variables in the sandbox to a stand-in, for a client that will not run without a token. A host with `auth = "aws"` is an AWS endpoint, such as `logs.us-west-2.amazonaws.com`: Tex signs its requests with SigV4 for `aws_service` and `aws_region`, with a session of `aws_role`, an IAM role whose name begins `glen-tool-` and which Tex assumes for each session from the org's own session, with the org's id as the external id. The role's policy is what the tool may do, so an AWS host takes no `requests`. A `cli` tool needs `connect` with a `provider`, unless every host is AWS's, when it has none. |
 | `connect` | Block. People and agents sign in to the tool, in the console. `provider` is an AgentCore Identity OAuth2 provider made outside Tex; unset, Tex makes its own when the tool is created. `scopes` are what a connection asks for; changing them means everyone connects again. A sample takes no `connect`. |
-| `credential` | Block. The tool's own credential, which Tex adds to every call an agent makes to it as the service, outside the sandbox. `kind` is `api-key`, a key sent as it is in `header`, or as `Authorization: Bearer` with `header` unset; `service`, an OAuth2 client's secret that Tex trades at `token_url` for a token by the client credentials grant, as `client_id`, asking for `scopes`; or `github-app`, a GitHub App's private key, with which Tex signs as the App `client_id` and trades at `token_url` (an installation's `access_tokens` endpoint) for an installation token per session, reaching the repositories in `scopes` (unset, all the installation's), so agents act on GitHub as the App. Tex's own GitHub App, connected in Settings, GitHub, needs neither, and this provider does not take it: make that tool in the console. A `url` tool takes one, and a `cli` tool takes a `github-app` one in place of `connect`. Removing the block deletes the value from the org's vault. |
+| `credential` | Block. The tool's own credential, which Tex adds to every call an agent makes to it as the service, outside the sandbox. `kind` is `api-key`, a key sent as it is in `header`, or as `Authorization: Bearer` with `header` unset; `service`, an OAuth2 client's secret that Tex trades at `token_url` for a token by the client credentials grant, as `client_id`, asking for `scopes`; or `github-app`, a GitHub App's private key, with which Tex signs as the App `client_id` and trades at `token_url` (an installation's `access_tokens` endpoint) for an installation token per session, reaching the repositories in `scopes` (unset, all the installation's), so agents act on GitHub as the App. Tex's own GitHub App, connected in Org settings, GitHub, needs neither, and this provider does not take it: make that tool in the console. A `url` tool takes one, and a `cli` tool takes a `github-app` one in place of `connect`. Removing the block deletes the value from the org's vault. |
 | `credential_wo` | Write-only and sensitive: the credential's value, the key or the client's secret. Terraform keeps it in neither plan nor state, and Tex keeps it in the org's vault and never shows it. Written when the tool is created and whenever `credential_wo_version` changes. Leave it out to set the value on the tool's page in the console. |
 | `credential_wo_version` | Change it to write `credential_wo` again, such as to rotate the key. A plan compares it, never the value. |
 | `version` | Computed. The tool's version in Tex. |
@@ -444,8 +444,8 @@ Plan checks the tool's shape: exactly one of `url`, `sample`, `builtin` and `cli
 `connect` where it is needed or refused, host names, `auth` and `user`.
 Tex checks the rest at apply and the apply fails with Tex's message.
 
-Sign-in belongs to a person or an agent, and happens on the tool's page
-in the console. Terraform declares the tool and its `connect`, never
+Sign-in belongs to a project, whose agents share it, or to a person, for
+the tool page's Test, and happens on that page in the console. Terraform declares the tool and its `connect`, never
 anyone's connection. An agent that names a tool people sign in to takes
 `as = "agent"`.
 
@@ -477,7 +477,7 @@ resource "tex_member" "ana" {
 | Attribute | Notes |
 |---|---|
 | `email` | Required, lowercase. Changing it replaces the member. |
-| `role` | Required: `admin` or `member`. An admin manages API tokens, agents, knowledge bases, tools and settings; a member runs agents and reads. |
+| `role` | Required: `admin` or `member`. An admin manages members, tools, settings and what each role has; a member makes, changes and runs the agents of the projects their roles have. |
 | `state` | Computed: `active` once the person has joined, `invited` while their invitation is pending. |
 
 A new member is invited by email. Changing `role` changes their role, and
@@ -840,8 +840,9 @@ resource "tex_agent" "on_call" {
 
 ## Set auto refill
 
-When the org's credit falls below `below_cents`, Tex pays `amount_cents`
-with the card saved at the org's last top-up. An org has one auto refill,
+When the org's credit falls below `below_cents`, Tex adds `amount_cents`
+of credit and charges the card saved at the org's last top-up for it, with
+the platform fee and tax. An org has one auto refill,
 so declare at most one. The provider's token must be an admin's.
 
 ```hcl
@@ -857,8 +858,8 @@ resource "tex_auto_refill" "org" {
 |---|---|
 | `enabled` | Required: whether Tex refills the org's credit. |
 | `below_cents` | Refill when the balance falls below this: 100 to 100000. Defaults to 500. |
-| `amount_cents` | What one refill pays before tax: 2000 to 100000. Defaults to 2000. |
-| `cap_cents` | The most refills pay before tax in a calendar month (UTC): at least one refill, up to 1000000. Defaults to 20000. |
+| `amount_cents` | The credit one refill adds: 500 to 100000. Defaults to 2000. The card also pays the platform fee (15% with no plan, 14% on Squadron, 13% on Fleet, 12% on Armada, at least $0.80) and tax. |
+| `cap_cents` | The most refills cost in a calendar month (UTC), with the platform fee and before tax: at least one refill with its fee, up to 1000000. Defaults to 20000. |
 | `changed_by`, `changed_at` | Computed: who last changed it and when, after the last apply or refresh. |
 
 A change made on the console's Billing page shows in the next plan, and

@@ -2,7 +2,7 @@ terraform {
   required_providers {
     tex = {
       source  = "try-tex-ai/tex"
-      version = "~> 0.9"
+      version = "~> 0.11"
     }
   }
 }

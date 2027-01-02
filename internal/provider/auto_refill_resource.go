@@ -49,7 +49,7 @@ func (r *autoRefillResource) Metadata(_ context.Context, req resource.MetadataRe
 
 func (r *autoRefillResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "The org's auto refill, as the console's Billing page sets it: when credit falls below below_cents, Tex pays amount_cents with the card saved at the last top-up, at most cap_cents in a calendar month (UTC). An org has one, so declare at most one. The provider's token must be an admin's. Destroying it leaves the org's auto refill as it is.",
+		Description: "The org's auto refill, as the console's Billing page sets it: when credit falls below below_cents, Tex adds amount_cents of credit and charges the card saved at the last top-up for it, with the platform fee and tax, at most cap_cents in a calendar month (UTC), before tax. An org has one, so declare at most one. The provider's token must be an admin's. Destroying it leaves the org's auto refill as it is.",
 		Attributes: map[string]schema.Attribute{
 			"enabled": schema.BoolAttribute{
 				Description: "Whether Tex refills the org's credit.",
@@ -62,13 +62,13 @@ func (r *autoRefillResource) Schema(_ context.Context, _ resource.SchemaRequest,
 				Default:     int64default.StaticInt64(500),
 			},
 			"amount_cents": schema.Int64Attribute{
-				Description: "What one refill pays before tax, in cents: 2000 to 100000. Defaults to 2000.",
+				Description: "The credit one refill adds, in cents: 500 to 100000. Defaults to 2000. The card also pays the platform fee (15% with no plan, 14% on Squadron, 13% on Fleet, 12% on Armada, at least $0.80) and tax.",
 				Optional:    true,
 				Computed:    true,
 				Default:     int64default.StaticInt64(2000),
 			},
 			"cap_cents": schema.Int64Attribute{
-				Description: "The most refills pay before tax in a calendar month (UTC), in cents: at least one refill, up to 1000000. Defaults to 20000.",
+				Description: "The most refills cost in a calendar month (UTC), in cents, with the platform fee and before tax: at least one refill with its fee, up to 1000000. Defaults to 20000.",
 				Optional:    true,
 				Computed:    true,
 				Default:     int64default.StaticInt64(20000),

@@ -117,8 +117,8 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 							Optional:    true,
 							Validators:  []validator.List{pointerCount{}},
 						},
-						"slack": schema.StringAttribute{Description: "A Slack channel's id, such as C0123ABCD: a top-level message there that mentions Tex's bot starts a session, which answers in the message's thread. Tex's Slack app must be added to the org and its bot invited to the channel.", Optional: true},
-						"mail":  schema.StringAttribute{Description: "Who may start the agent by mail to its own address, `<agent>.<org>@` the deployment's agents' domain: * for anyone, @example.com for a domain, or one address, in lower case. A domain or an address counts only when the mail passes DMARC. A mail starts a session, and each reply in its thread joins it.", Optional: true},
+						"slack": schema.StringAttribute{Description: "A Slack channel's id, such as C0123ABCD: a message there that mentions Tex's bot, at the top or in a thread, starts a session, which answers in that thread. Tex's Slack app must be added to the org and its bot invited to the channel.", Optional: true},
+						"mail":  schema.StringAttribute{Description: "Who may start the agent by mail to its own address, `<agent>.<project>.<org>@` the deployment's agents' domain (an agent from before Tex named agents inside their project keeps `<agent>.<org>@`): * for anyone, @example.com for a domain, or one address, in lower case. A domain or an address counts only when the mail passes DMARC. A mail starts a session, and each reply in its thread joins it.", Optional: true},
 					},
 				},
 			},
@@ -132,7 +132,7 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 							Attributes: map[string]schema.Attribute{
 								"server": schema.StringAttribute{Description: "The tool's name.", Required: true},
 								"as": schema.StringAttribute{
-									Description: "Whose account the tool's calls use: agent (the agent's own, which an admin connects on the tool's page in the console, and which every run uses, whoever or whatever started it) or service (the tool's own credential, or none). Unset is service. A tool people sign in to takes agent.",
+									Description: "Whose account the tool's calls use: agent (the account connected for the agent's project on the tool's page in the console, which every run uses, whoever or whatever started it) or service (the tool's own credential, or none). Unset is service. A tool people sign in to takes agent.",
 									Optional:    true,
 									Validators:  []validator.String{actsAs{}},
 								},

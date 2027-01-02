@@ -42,7 +42,7 @@ func (p *glenProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp 
 				Optional:    true,
 			},
 			"api_key": schema.StringAttribute{
-				Description: "A Tex admin's personal API token, made in the console's Settings, under API tokens. Defaults to TEX_API_KEY, or GLEN_API_KEY.",
+				Description: "A Tex admin's personal API token, made in the console's Org settings, under API tokens. Defaults to TEX_API_KEY, or GLEN_API_KEY.",
 				Optional:    true,
 				Sensitive:   true,
 			},

@@ -16,7 +16,7 @@ terraform {
   required_providers {
     tex = {
       source  = "try-tex-ai/tex"
-      version = "~> 0.9"
+      version = "~> 0.11"
     }
   }
 }
@@ -32,5 +32,5 @@ provider "tex" {
 
 ### Optional
 
-- `api_key` (String, Sensitive) A Tex admin's personal API token, made in the console's Settings, under API tokens. Defaults to TEX_API_KEY, or GLEN_API_KEY.
+- `api_key` (String, Sensitive) A Tex admin's personal API token, made in the console's Org settings, under API tokens. Defaults to TEX_API_KEY, or GLEN_API_KEY.
 - `url` (String) Tex's admin listener, such as https://app.trytex.ai. Defaults to TEX_URL, or GLEN_URL.
